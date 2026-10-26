@@ -1,0 +1,6 @@
+{
+  "name": "StudyMate AI",
+  "description": "AI Notes Summarizer & Quiz Generator for college students with interactive revision, grounded quiz generation, and learning analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
