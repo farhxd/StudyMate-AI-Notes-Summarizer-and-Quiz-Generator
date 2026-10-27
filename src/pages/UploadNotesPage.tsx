@@ -5,7 +5,6 @@ import {
   FileUp,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
   ArrowRight,
   X,
   File,
@@ -74,34 +73,6 @@ export const UploadNotesPage: React.FC<UploadNotesPageProps> = ({ onNavigate }) 
     }
   };
 
-  const loadSampleNotes = () => {
-    setTitle('Database Transactions & ACID Properties');
-    setSubject('Database Management Systems');
-    setActiveTab('text');
-    setRawText(`Module 4: Transaction Processing, ACID Properties, and Concurrency Control.
-A transaction is a single logical unit of work that accesses and possibly modifies the contents of a database.
-Transactions access data using two operations: read(X) and write(X).
-
-The ACID Properties:
-1. Atomicity: "All or nothing". Either all operations of the transaction are executed safely in the database, or none are. Handled by the Recovery Management component using Write-Ahead Logging (WAL) and rollback procedures.
-2. Consistency: Execution of a transaction in isolation preserves the consistency of the database. If the database was consistent before the transaction starts, it remains consistent after completion.
-3. Isolation: Even if multiple transactions execute concurrently, the system guarantees that for every pair of transactions Ti and Tj, it appears to Ti that either Tj finished execution before Ti started, or Tj started execution after Ti finished. Handled by the Concurrency Control component (e.g. 2PL, Lock Managers).
-4. Durability: After a transaction completes successfully (commits), the changes it has made to the database persist, even if there are system crashes. Handled by recovery management with persistent non-volatile storage checkpointing.
-
-Concurrency Control Anomalies:
-- Dirty Read (Write-Read Conflict): Transaction Ti modifies data item A, and Tj reads A before Ti commits. If Ti aborts, Tj has read uncommitted data.
-- Non-Repeatable Read (Read-Write Conflict): Transaction Ti reads data item A. Tj then modifies or deletes A and commits. If Ti re-reads A, it observes a different value.
-- Phantom Read: Ti executes a query searching for rows satisfying a search condition. Tj inserts new rows satisfying the condition and commits. When Ti repeats the search, it sees rows that were not previously present.
-
-Serializability & Two-Phase Locking (2PL):
-A schedule is serializable if it is equivalent to a serial schedule.
-Conflict Serializability is tested using a Precedence Graph (Serialization Graph). A schedule is conflict serializable if and only if its precedence graph has no cycles.
-Two-Phase Locking (2PL) Protocol:
-- Phase 1: Growing Phase. A transaction may obtain locks, but cannot release any lock.
-- Phase 2: Shrinking Phase. A transaction may release locks, but cannot obtain any new locks.
-Theorem: 2PL guarantees conflict serializability, but it does NOT prevent deadlocks.`);
-    showToast('Loaded sample DBMS lecture notes!', 'info');
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,15 +167,6 @@ Theorem: 2PL guarantees conflict serializability, but it does NOT prevent deadlo
             Upload course PDFs or paste raw text to generate grounded summaries &amp; practice quizzes.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={loadSampleNotes}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200/80 transition-colors shadow-2xs self-start sm:self-auto"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-          Load Sample DBMS Note
-        </button>
       </div>
 
       {/* Main Upload Card */}

@@ -13,15 +13,12 @@ import {
   Target,
   Clock,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext.tsx';
 
 interface LandingPageProps {
   onNavigate: (view: string) => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
-  const { loginDemoStudent, loginDemoAdmin } = useAuth();
-
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 text-slate-900">
       {/* Hero Section */}
@@ -59,22 +56,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             </button>
 
             <button
-              onClick={loginDemoStudent}
+              onClick={() => onNavigate('login')}
               className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white hover:bg-slate-50 text-indigo-700 font-bold text-sm border border-indigo-200/80 shadow-xs flex items-center justify-center gap-2 transition-all"
             >
-              <Sparkles className="w-4 h-4 text-indigo-600" />
-              1-Click Student Demo
-            </button>
-          </div>
-
-          {/* Secondary Fast Demo Link */}
-          <div className="mt-4 text-xs text-slate-500 flex items-center justify-center gap-2">
-            <span>Evaluating as Faculty?</span>
-            <button
-              onClick={loginDemoAdmin}
-              className="text-indigo-600 hover:text-indigo-700 font-semibold underline underline-offset-2"
-            >
-              Log in as Faculty Reviewer (Admin)
+              Sign In
             </button>
           </div>
 
@@ -272,10 +257,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 Ready to explore the complete interactive experience?
               </p>
               <button
-                onClick={loginDemoStudent}
+                onClick={() => onNavigate('register')}
                 className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all"
               >
-                Launch Demo Dashboard
+                Get Started Now
               </button>
             </div>
           </div>

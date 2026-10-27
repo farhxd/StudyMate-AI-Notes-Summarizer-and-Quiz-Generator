@@ -10,8 +10,6 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
   logout: () => void;
-  loginDemoStudent: () => Promise<void>;
-  loginDemoAdmin: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
 
@@ -89,14 +87,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     showToast('You have been logged out safely.', 'info');
   };
 
-  const loginDemoStudent = async () => {
-    await login('alex@college.edu', 'StudyMate@2026');
-  };
-
-  const loginDemoAdmin = async () => {
-    await login('admin@college.edu', 'AdminMaster@2026');
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -106,8 +96,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         register,
         logout,
-        loginDemoStudent,
-        loginDemoAdmin,
         refreshProfile,
       }}
     >

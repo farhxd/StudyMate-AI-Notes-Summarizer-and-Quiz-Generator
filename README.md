@@ -9,6 +9,8 @@
 
 > **Live Production Study Companion:** Transforms dense engineering and computer science lecture notes into structured exam summaries, grounded 4-option practice tests with anti-cheat server scoring, and active learning diagnostics.
 
+👉 **Looking to run this locally in VS Code with your own PostgreSQL?** Read the [Step-by-Step Local & PostgreSQL Setup Guide](docs/LOCAL_SETUP_AND_POSTGRES_GUIDE.md).
+
 ---
 
 ## 🎯 Key Project Features

@@ -20,7 +20,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
-  const { user, logout, loginDemoStudent } = useAuth();
+  const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
@@ -91,13 +91,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
                 className={`hover:text-indigo-600 transition-colors ${currentView === 'landing' ? 'text-indigo-600 font-bold' : ''}`}
               >
                 Features
-              </button>
-              <button
-                onClick={loginDemoStudent}
-                className="flex items-center gap-1.5 text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-200/80 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                Quick Student Demo
               </button>
             </div>
           )}
@@ -239,15 +232,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
             </>
           ) : (
             <div className="space-y-3 pt-2">
-              <button
-                onClick={() => {
-                  loginDemoStudent();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full py-2.5 px-4 bg-indigo-50 text-indigo-700 font-bold rounded-xl text-center text-sm border border-indigo-200"
-              >
-                1-Click Student Demo
-              </button>
               <button
                 onClick={() => handleNav('login')}
                 className="w-full py-2.5 px-4 bg-slate-100 text-slate-800 font-semibold rounded-xl text-center text-sm"

@@ -16,9 +16,10 @@ import * as quizController from './server/controllers/quizController.ts';
 import * as analyticsController from './server/controllers/analyticsController.ts';
 import { authenticateJwt, requireRole } from './server/middleware/auth.ts';
 import { isGeminiConfigured } from './server/services/gemini.ts';
+import { initPostgres, isPostgresActive } from './server/db/postgres.ts';
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = 3000;
 
 // Body parsing with 15MB limit for PDF upload payloads
 app.use(express.json({ limit: '15mb' }));
@@ -30,6 +31,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     status: 'UP',
     timestamp: new Date().toISOString(),
     service: 'StudyMate AI Platform Engine',
+    database: isPostgresActive() ? 'PostgreSQL' : 'Local Persistent Storage',
     geminiConfigured: isGeminiConfigured(),
     version: '1.0.0-college-prod',
   });
@@ -74,6 +76,7 @@ app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) =>
 
 // Setup Frontend Serving
 async function startServer() {
+  await initPostgres();
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

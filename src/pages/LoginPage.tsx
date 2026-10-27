@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GraduationCap, Mail, Lock, ArrowRight, Eye, EyeOff, Sparkles, Shield } from 'lucide-react';
+import { GraduationCap, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 
 interface LoginPageProps {
@@ -35,18 +35,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const fillStudentDemo = () => {
-    setEmail('alex@college.edu');
-    setPassword('StudyMate@2026');
-    setErrorMessage(null);
-  };
-
-  const fillAdminDemo = () => {
-    setEmail('admin@college.edu');
-    setPassword('AdminMaster@2026');
-    setErrorMessage(null);
-  };
-
   return (
     <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="max-w-md w-full space-y-8 bg-white p-8 rounded-3xl border border-slate-200/80 shadow-md">
@@ -61,31 +49,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate }) => {
           <p className="mt-2 text-xs text-slate-500">
             Access your course notes, exam summaries, and saved quizzes
           </p>
-        </div>
-
-        {/* Quick Demo Fill Buttons for Evaluators */}
-        <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100">
-          <p className="text-[11px] font-bold text-indigo-900 uppercase tracking-wider mb-2 flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> College Evaluation Fast Fill:
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={fillStudentDemo}
-              className="py-1.5 px-2.5 rounded-lg bg-white border border-indigo-200 text-xs font-bold text-indigo-700 hover:bg-indigo-100/50 transition-colors shadow-2xs text-left"
-            >
-              🎓 Student Account
-              <span className="block text-[10px] text-slate-500 font-normal">Alex Chen</span>
-            </button>
-            <button
-              type="button"
-              onClick={fillAdminDemo}
-              className="py-1.5 px-2.5 rounded-lg bg-white border border-indigo-200 text-xs font-bold text-amber-800 hover:bg-amber-50 transition-colors shadow-2xs text-left"
-            >
-              🛡️ Faculty Account
-              <span className="block text-[10px] text-slate-500 font-normal">Prof. Williams</span>
-            </button>
-          </div>
         </div>
 
         {/* Error Alert */}

@@ -4,7 +4,6 @@ import {
   Shield,
   Mail,
   Calendar,
-  Sparkles,
   Cpu,
   CheckCircle2,
   AlertCircle,
@@ -20,7 +19,7 @@ interface ProfilePageProps {
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
-  const { user, logout, loginDemoStudent, loginDemoAdmin } = useAuth();
+  const { user, logout } = useAuth();
   const [adminUsers, setAdminUsers] = useState<User[]>([]);
   const [healthStatus, setHealthStatus] = useState<{ status: string; geminiConfigured: boolean; service: string } | null>(null);
 
@@ -73,53 +72,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
         >
           <LogOut className="w-4 h-4" /> Sign Out
         </button>
-      </div>
-
-      {/* College Viva / Evaluation Quick Switcher */}
-      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-        <div className="flex items-center gap-2 text-indigo-900 font-bold text-sm">
-          <Sparkles className="w-4 h-4 text-indigo-600" />
-          <span>Evaluation Demo Account Quick-Switch</span>
-        </div>
-        <p className="text-xs text-slate-500">
-          Switch roles instantly to inspect the student quiz taking flow vs. the faculty administrative dashboard.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <button
-            onClick={loginDemoStudent}
-            className={`p-3.5 rounded-2xl border text-left text-xs transition-all ${
-              user.email === 'alex@college.edu'
-                ? 'border-indigo-600 bg-indigo-50/70 font-bold text-indigo-950 ring-2 ring-indigo-600/20'
-                : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-            }`}
-          >
-            <p className="font-bold flex items-center justify-between">
-              <span>Student Account: Alex Chen</span>
-              {user.email === 'alex@college.edu' && (
-                <span className="text-[10px] text-indigo-700 font-bold">Active</span>
-              )}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">alex@college.edu • Role: USER</p>
-          </button>
-
-          <button
-            onClick={loginDemoAdmin}
-            className={`p-3.5 rounded-2xl border text-left text-xs transition-all ${
-              user.email === 'admin@college.edu'
-                ? 'border-amber-600 bg-amber-50/70 font-bold text-amber-950 ring-2 ring-amber-600/20'
-                : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-            }`}
-          >
-            <p className="font-bold flex items-center justify-between">
-              <span>Faculty Account: Prof. Sarah Williams</span>
-              {user.email === 'admin@college.edu' && (
-                <span className="text-[10px] text-amber-800 font-bold">Active</span>
-              )}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">admin@college.edu • Role: ADMIN</p>
-          </button>
-        </div>
       </div>
 
       {/* Admin Panel (Visible only to ADMIN role) */}
