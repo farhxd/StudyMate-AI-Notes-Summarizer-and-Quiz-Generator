@@ -40,10 +40,21 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (netErr: unknown) {
+    const msg = netErr instanceof Error ? netErr.message : String(netErr);
+    const error = new Error(
+      `Cannot connect to Spring Boot backend at http://localhost:8080. Please ensure the backend is running ('cd backend && ./mvnw spring-boot:run' or 'docker compose up'). (${msg})`
+    );
+    (error as any).status = 0;
+    (error as any).code = 'BACKEND_OFFLINE';
+    throw error;
+  }
 
   const isJson = response.headers.get('content-type')?.includes('application/json');
   const data = isJson ? await response.json() : null;
