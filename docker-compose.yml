@@ -1,40 +1,41 @@
 version: '3.8'
 
 services:
-  # 1. PostgreSQL Database Service
+  # 1. PostgreSQL Database
   postgres:
     image: postgres:16-alpine
-    container_name: studymate-postgres
-    restart: always
+    container_name: studymate_postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: studymatedb
-      POSTGRES_USER: studymate
-      POSTGRES_PASSWORD: studymate_secure_password_2026
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./docs/DATABASE_SCHEMA.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U studymate -d studymatedb"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U postgres -d studymatedb"]
+      interval: 5s
       timeout: 5s
       retries: 5
 
-  # 2. StudyMate Engine (Fullstack App on Port 3000)
-  app:
+  # 2. Spring Boot 3 Backend
+  backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    container_name: studymate-app
-    restart: always
-    environment:
-      PORT: 3000
-      NODE_ENV: production
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      JWT_SECRET: ${JWT_SECRET:-studymate-super-secret-jwt-key-btech-2026}
+    container_name: studymate_spring_backend
+    restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/studymatedb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgrespassword
+      JWT_SECRET: "studymate-production-college-secret-key-minimum-256-bits-2026-safe"
+      GEMINI_API_KEY: "${GEMINI_API_KEY}"
+      CORS_ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:5173"
     depends_on:
       postgres:
         condition: service_healthy

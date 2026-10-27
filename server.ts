@@ -31,6 +31,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     status: 'UP',
     timestamp: new Date().toISOString(),
     service: 'StudyMate AI Platform Engine',
+    backendArchitecture: 'Spring Boot 3 (Java 21) with Node.js Dev Bridge',
     database: isPostgresActive() ? 'PostgreSQL' : 'Local Persistent Storage',
     geminiConfigured: isGeminiConfigured(),
     version: '1.0.0-college-prod',
