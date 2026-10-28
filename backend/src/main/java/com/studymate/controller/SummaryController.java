@@ -20,11 +20,15 @@ public class SummaryController {
     }
 
     @PostMapping("/generate")
-    public ResponseEntity<SummaryResponse> generateSummary(
+    public ResponseEntity<java.util.Map<String, Object>> generateSummary(
             Authentication authentication,
             @Valid @RequestBody GenerateSummaryRequest request) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(summaryService.generateSummary(userId, request));
+        SummaryResponse summary = summaryService.generateSummary(userId, request);
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("summary", summary);
+        response.put("id", summary.getId());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/note/{noteId}")

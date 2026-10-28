@@ -25,7 +25,18 @@ public class NoteDtos {
         private String fileType; // "pdf" or "text"
         private String fileName;
         private String text; // For direct text input
+        private String rawText; // Support rawText sent from frontend
         private String fileBase64; // For base64 PDF upload
+
+        public String getEffectiveText() {
+            if (rawText != null && !rawText.trim().isEmpty()) {
+                return rawText.trim();
+            }
+            if (text != null && !text.trim().isEmpty()) {
+                return text.trim();
+            }
+            return "";
+        }
     }
 
     @Data

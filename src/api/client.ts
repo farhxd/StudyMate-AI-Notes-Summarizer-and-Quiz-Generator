@@ -92,29 +92,56 @@ export const api = {
   getAdminUsers: () => request<User[]>('/api/admin/users'),
 
   // Notes
-  getNotes: (params?: { search?: string; subject?: string }) => {
+  getNotes: async (params?: { search?: string; subject?: string }) => {
     const searchParams = new URLSearchParams();
     if (params?.search) searchParams.append('search', params.search);
     if (params?.subject) searchParams.append('subject', params.subject);
     const qs = searchParams.toString();
-    return request<{ notes: Note[]; total: number }>(`/api/notes${qs ? `?${qs}` : ''}`);
+    const res = await request<any>(`/api/notes${qs ? `?${qs}` : ''}`);
+    if (Array.isArray(res)) {
+      return { notes: res as Note[], total: res.length };
+    }
+    return {
+      notes: (res.notes || []) as Note[],
+      total: res.total !== undefined ? res.total : (res.notes?.length || 0),
+    };
   },
 
-  getNoteById: (id: string) =>
-    request<{ note: Note; summaries: Summary[]; quizzes: Quiz[] }>(`/api/notes/${id}`),
+  getNoteById: async (id: string) => {
+    const res = await request<any>(`/api/notes/${id}`);
+    const noteObj: Note = res.note || res;
+    return {
+      note: noteObj,
+      summaries: (res.summaries || []) as Summary[],
+      quizzes: (res.quizzes || []) as Quiz[],
+    };
+  },
 
-  createNote: (payload: {
+  createNote: async (payload: {
     title: string;
     subject: string;
     fileType: 'pdf' | 'text';
     rawText?: string;
+    text?: string;
     fileName?: string;
     fileBase64?: string;
-  }) =>
-    request<{ note: Note; warning?: string }>('/api/notes', {
+  }) => {
+    // Send both rawText and text so any backend signature accepts it
+    const body = {
+      ...payload,
+      text: payload.text || payload.rawText,
+      rawText: payload.rawText || payload.text,
+    };
+    const res = await request<any>('/api/notes', {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      body: JSON.stringify(body),
+    });
+    const noteObj: Note = res.note || res;
+    return {
+      note: noteObj,
+      warning: res.warning || noteObj.statusMessage,
+    };
+  },
 
   deleteNote: (id: string) =>
     request<{ success: boolean; message: string }>(`/api/notes/${id}`, {
@@ -122,44 +149,68 @@ export const api = {
     }),
 
   // Summaries
-  generateSummary: (noteId: string, mode: SummaryMode = 'MEDIUM') =>
-    request<{ summary: Summary }>('/api/summaries/generate', {
+  generateSummary: async (noteId: string, mode: SummaryMode = 'MEDIUM') => {
+    const res = await request<any>('/api/summaries/generate', {
       method: 'POST',
       body: JSON.stringify({ noteId, mode }),
-    }),
+    });
+    return { summary: (res.summary || res) as Summary };
+  },
 
   getSummariesForNote: (noteId: string) =>
     request<Summary[]>(`/api/summaries/note/${noteId}`),
 
   // Quizzes
-  generateQuiz: (noteId: string, difficulty: QuizDifficulty = 'MEDIUM', questionCount: number = 5) =>
-    request<{ quiz: Quiz; questionCount: number }>('/api/quizzes/generate', {
+  generateQuiz: async (noteId: string, difficulty: QuizDifficulty = 'MEDIUM', questionCount: number = 5) => {
+    const res = await request<any>('/api/quizzes/generate', {
       method: 'POST',
       body: JSON.stringify({ noteId, difficulty, questionCount }),
-    }),
+    });
+    const quizObj = res.quiz || res;
+    return {
+      quiz: quizObj as Quiz,
+      questionCount: res.questionCount || quizObj.questionCount || (quizObj.questions?.length || 0),
+    };
+  },
 
-  getQuizForTaking: (quizId: string) =>
-    request<{
-      quiz: Quiz;
-      noteTitle: string;
-      subject: string;
-      questions: ClientQuestion[];
-    }>(`/api/quizzes/${quizId}/take`),
+  getQuizForTaking: async (quizId: string) => {
+    const res = await request<any>(`/api/quizzes/${quizId}/take`);
+    return {
+      quiz: (res.quiz || res) as Quiz,
+      noteTitle: res.noteTitle || res.title || (res.quiz?.title || 'Practice Quiz'),
+      subject: res.subject || (res.quiz?.subject || ''),
+      questions: (res.questions || res.quiz?.questions || []) as ClientQuestion[],
+    };
+  },
 
-  submitQuiz: (payload: {
+  submitQuiz: async (payload: {
     quizId: string;
     timeSpentSeconds: number;
     answers: { questionId: string; selectedOptionIndex: number }[];
-  }) =>
-    request<{ attempt: QuizAttempt }>('/api/quizzes/submit', {
+  }) => {
+    const res = await request<any>('/api/quizzes/submit', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+    const attemptObj = res.attempt || res;
+    return {
+      attempt: {
+        ...attemptObj,
+        id: attemptObj.id || attemptObj.attemptId,
+      } as QuizAttempt,
+    };
+  },
 
   getQuizHistory: () => request<QuizAttempt[]>('/api/quizzes/history'),
 
-  getQuizAttemptDetails: (attemptId: string) =>
-    request<QuizAttempt>(`/api/quizzes/attempts/${attemptId}`),
+  getQuizAttemptDetails: async (attemptId: string) => {
+    const res = await request<any>(`/api/quizzes/attempts/${attemptId}`);
+    return {
+      ...res,
+      id: res.id || res.attemptId,
+      answers: res.answers || [],
+    } as QuizAttempt;
+  },
 
   // Analytics
   getDashboardAnalytics: () => request<DashboardAnalytics>('/api/analytics/dashboard'),

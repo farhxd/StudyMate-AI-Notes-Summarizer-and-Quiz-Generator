@@ -44,9 +44,9 @@ public class AnalyticsService {
                 .sum() / 60;
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM d");
-        List<ScoreTrendPoint> scoreTrend = new ArrayList<>(attempts);
-        Collections.reverse(scoreTrend); // Chronological order
-        List<ScoreTrendPoint> trendPoints = scoreTrend.stream()
+        List<QuizAttempt> chronologicalAttempts = new ArrayList<>(attempts);
+        Collections.reverse(chronologicalAttempts); // Chronological order
+        List<ScoreTrendPoint> trendPoints = chronologicalAttempts.stream()
                 .limit(10)
                 .map(a -> ScoreTrendPoint.builder()
                         .date(a.getCompletedAt().format(formatter))

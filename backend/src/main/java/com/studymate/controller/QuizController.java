@@ -20,27 +20,47 @@ public class QuizController {
     }
 
     @PostMapping("/generate")
-    public ResponseEntity<ClientQuizResponse> generateQuiz(
+    public ResponseEntity<java.util.Map<String, Object>> generateQuiz(
             Authentication authentication,
             @Valid @RequestBody GenerateQuizRequest request) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(quizService.generateQuiz(userId, request));
+        ClientQuizResponse quiz = quizService.generateQuiz(userId, request);
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("quiz", quiz);
+        response.put("questionCount", quiz.getQuestionCount());
+        response.put("id", quiz.getId());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}/take")
-    public ResponseEntity<ClientQuizResponse> getQuizForTaking(
+    public ResponseEntity<java.util.Map<String, Object>> getQuizForTaking(
             Authentication authentication,
             @PathVariable("id") String id) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(quizService.getQuizForTaking(id, userId));
+        ClientQuizResponse quiz = quizService.getQuizForTaking(id, userId);
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("quiz", quiz);
+        response.put("noteTitle", quiz.getTitle());
+        response.put("title", quiz.getTitle());
+        response.put("difficulty", quiz.getDifficulty());
+        response.put("questionCount", quiz.getQuestionCount());
+        response.put("questions", quiz.getQuestions());
+        response.put("id", quiz.getId());
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/submit")
-    public ResponseEntity<QuizResultResponse> submitQuiz(
+    public ResponseEntity<java.util.Map<String, Object>> submitQuiz(
             Authentication authentication,
             @Valid @RequestBody SubmitQuizRequest request) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(quizService.submitQuiz(userId, request));
+        QuizResultResponse attempt = quizService.submitQuiz(userId, request);
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("attempt", attempt);
+        response.put("attemptId", attempt.getAttemptId());
+        response.put("id", attempt.getAttemptId());
+        response.put("scorePercentage", attempt.getScorePercentage());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/history")

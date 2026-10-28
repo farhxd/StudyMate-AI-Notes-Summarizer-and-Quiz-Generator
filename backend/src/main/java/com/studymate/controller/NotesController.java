@@ -22,25 +22,42 @@ public class NotesController {
     }
 
     @PostMapping
-    public ResponseEntity<NoteResponse> createNote(
+    public ResponseEntity<Map<String, Object>> createNote(
             Authentication authentication,
             @Valid @RequestBody CreateNoteRequest request) throws IOException {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(notesService.createNote(userId, request));
+        NoteResponse note = notesService.createNote(userId, request);
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("note", note);
+        response.put("id", note.getId());
+        response.put("title", note.getTitle());
+        response.put("subject", note.getSubject());
+        response.put("rawText", note.getRawText());
+        if (note.getStatusMessage() != null) {
+            response.put("warning", note.getStatusMessage());
+        }
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<NoteResponse>> getNotes(Authentication authentication) {
+    public ResponseEntity<Map<String, Object>> getNotes(
+            Authentication authentication,
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "subject", required = false) String subject) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(notesService.getUserNotes(userId));
+        List<NoteResponse> notes = notesService.getUserNotes(userId, search, subject);
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("notes", notes);
+        response.put("total", notes.size());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<NoteResponse> getNoteById(
+    public ResponseEntity<Map<String, Object>> getNoteById(
             Authentication authentication,
             @PathVariable("id") String id) {
         String userId = (String) authentication.getPrincipal();
-        return ResponseEntity.ok(notesService.getNoteById(id, userId));
+        return ResponseEntity.ok(notesService.getNoteDetails(id, userId));
     }
 
     @DeleteMapping("/{id}")

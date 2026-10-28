@@ -20,14 +20,23 @@ public class NotesService {
     private final NoteRepository noteRepository;
     private final UserRepository userRepository;
     private final PdfExtractionService pdfExtractionService;
+    private final com.studymate.repository.SummaryRepository summaryRepository;
+    private final com.studymate.repository.QuizRepository quizRepository;
+    private final SummaryService summaryService;
 
     public NotesService(
             NoteRepository noteRepository,
             UserRepository userRepository,
-            PdfExtractionService pdfExtractionService) {
+            PdfExtractionService pdfExtractionService,
+            com.studymate.repository.SummaryRepository summaryRepository,
+            com.studymate.repository.QuizRepository quizRepository,
+            SummaryService summaryService) {
         this.noteRepository = noteRepository;
         this.userRepository = userRepository;
         this.pdfExtractionService = pdfExtractionService;
+        this.summaryRepository = summaryRepository;
+        this.quizRepository = quizRepository;
+        this.summaryService = summaryService;
     }
 
     @Transactional
@@ -49,10 +58,11 @@ public class NotesService {
             warning = result.getWarning();
             fileSizeBytes = request.getFileBase64().length() * 3L / 4L;
         } else {
-            if (!StringUtils.hasText(request.getText())) {
+            String inputContent = request.getEffectiveText();
+            if (!StringUtils.hasText(inputContent)) {
                 throw new IllegalArgumentException("Note text content cannot be blank.");
             }
-            rawText = pdfExtractionService.cleanText(request.getText());
+            rawText = pdfExtractionService.cleanText(inputContent);
             fileSizeBytes = rawText.getBytes().length;
         }
 
@@ -81,7 +91,28 @@ public class NotesService {
 
     @Transactional(readOnly = true)
     public List<NoteResponse> getUserNotes(String userId) {
-        return noteRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+        return getUserNotes(userId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NoteResponse> getUserNotes(String userId, String search, String subject) {
+        List<Note> notes = noteRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        return notes.stream()
+                .filter(n -> {
+                    if (StringUtils.hasText(subject) && !"ALL".equalsIgnoreCase(subject)) {
+                        return subject.equalsIgnoreCase(n.getSubject());
+                    }
+                    return true;
+                })
+                .filter(n -> {
+                    if (StringUtils.hasText(search)) {
+                        String s = search.toLowerCase();
+                        return (n.getTitle() != null && n.getTitle().toLowerCase().contains(s))
+                                || (n.getSubject() != null && n.getSubject().toLowerCase().contains(s))
+                                || (n.getRawText() != null && n.getRawText().toLowerCase().contains(s));
+                    }
+                    return true;
+                })
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -91,6 +122,38 @@ public class NotesService {
         Note note = noteRepository.findByIdAndUserId(noteId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Note not found or access denied."));
         return mapToResponse(note);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> getNoteDetails(String noteId, String userId) {
+        Note note = noteRepository.findByIdAndUserId(noteId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Note not found or access denied."));
+        NoteResponse noteResponse = mapToResponse(note);
+        var summaries = summaryService.getSummariesForNote(noteId, userId);
+        var quizzes = quizRepository.findByNoteIdOrderByCreatedAtDesc(noteId).stream()
+                .map(q -> java.util.Map.of(
+                        "id", q.getId(),
+                        "title", q.getTitle(),
+                        "difficulty", q.getDifficulty().name(),
+                        "questionCount", q.getQuestionCount(),
+                        "createdAt", q.getCreatedAt() != null ? q.getCreatedAt().toString() : ""
+                ))
+                .collect(Collectors.toList());
+
+        java.util.Map<String, Object> result = new java.util.HashMap<>();
+        result.put("note", noteResponse);
+        result.put("summaries", summaries);
+        result.put("quizzes", quizzes);
+        result.put("id", noteResponse.getId());
+        result.put("title", noteResponse.getTitle());
+        result.put("subject", noteResponse.getSubject());
+        result.put("rawText", noteResponse.getRawText());
+        result.put("wordCount", noteResponse.getWordCount());
+        result.put("fileType", noteResponse.getFileType());
+        result.put("fileName", noteResponse.getFileName());
+        result.put("processingStatus", noteResponse.getProcessingStatus());
+        result.put("createdAt", noteResponse.getCreatedAt());
+        return result;
     }
 
     @Transactional
