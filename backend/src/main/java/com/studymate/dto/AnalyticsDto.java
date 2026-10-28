@@ -32,6 +32,17 @@ public class AnalyticsDto {
     @NoArgsConstructor
     @AllArgsConstructor
     @Builder
+    public static class WeakTopicDto {
+        private String topic;
+        private Long incorrectCount;
+        private Long totalCount;
+        private Double accuracy;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
     public static class DashboardAnalyticsResponse {
         private Long totalNotes;
         private Long totalQuizzesTaken;
@@ -40,5 +51,8 @@ public class AnalyticsDto {
         private List<ScoreTrendPoint> scoreTrend;
         private List<SubjectDistribution> subjectDistribution;
         private List<QuizDtos.QuizHistoryItemDto> recentQuizzes;
+        private List<QuizDtos.QuizHistoryItemDto> recentAttempts;
+        private List<NoteDtos.NoteResponse> recentNotes;
+        private List<WeakTopicDto> weakTopics;
     }
 }

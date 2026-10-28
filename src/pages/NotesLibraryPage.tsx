@@ -31,10 +31,11 @@ export const NotesLibraryPage: React.FC<NotesLibraryPageProps> = ({ onNavigate }
   const fetchNotes = () => {
     setIsLoading(true);
     api.getNotes({ search, subject: selectedSubject })
-      .then((res) => setNotes(res.notes))
+      .then((res) => setNotes(Array.isArray(res?.notes) ? res.notes : []))
       .catch((err) => {
         console.error('Error fetching notes:', err);
         showToast('Failed to load notes library.', 'error');
+        setNotes([]);
       })
       .finally(() => setIsLoading(false));
   };

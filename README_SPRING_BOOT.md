@@ -36,7 +36,7 @@ backend/
 │   │   │   ├── repository/                   # Spring Data JPA Repositories
 │   │   │   └── service/                      # Business logic, PDFBox, Gemini AI client
 │   │   └── resources/
-│   │       ├── application.yml               # PostgreSQL, Flyway, JWT, Gemini configs
+│   │       ├── application.properties        # PostgreSQL, Flyway, JWT, Gemini configs
 │   │       └── db/migration/
 │   │           └── V1__init_schema.sql       # Flyway database migration script
 │   └── test/
@@ -70,13 +70,11 @@ CREATE DATABASE studymatedb;
 
 #### Step 2: Open Backend in VS Code
 1. In VS Code: `File -> Open Folder` -> select the `backend` folder.
-2. Open `src/main/resources/application.yml` and verify your database credentials:
-   ```yaml
-   spring:
-     datasource:
-       url: jdbc:postgresql://localhost:5432/studymatedb
-       username: postgres
-       password: your_postgres_password
+2. Open `src/main/resources/application.properties` and verify your database credentials:
+   ```properties
+   spring.datasource.url=jdbc:postgresql://localhost:5432/studymatedb
+   spring.datasource.username=postgres
+   spring.datasource.password=your_postgres_password
    ```
 
 #### Step 3: Configure Environment Variables
@@ -93,11 +91,18 @@ Set your Gemini API key (optional for basic test mode, required for full AI gene
   ```
 
 #### Step 4: Run the Spring Boot Application
-In VS Code terminal:
 ```bash
+# On Linux / macOS:
+./mvnw clean compile
 ./mvnw spring-boot:run
+
+# On Windows PowerShell (e.g. D:\StudyMate\...\backend):
+.\mvnw.cmd clean compile
+.\mvnw.cmd spring-boot:run
+# (Or if you have Maven installed in PATH):
+mvn clean compile
+mvn spring-boot:run
 ```
-*(On Windows PowerShell, use `mvn spring-boot:run`)*
 
 The application will start on: **`http://localhost:8080`**.
 Flyway will automatically execute `V1__init_schema.sql` and create all tables!

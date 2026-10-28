@@ -37,7 +37,8 @@ public class GlobalExceptionHandler {
         body.put("timestamp", OffsetDateTime.now());
         body.put("status", HttpStatus.BAD_REQUEST.value());
         body.put("errorCode", "VALIDATION_FAILED");
-        body.put("message", "Validation failed for one or more fields.");
+        String firstError = errors.values().stream().findFirst().orElse("Validation failed for one or more fields.");
+        body.put("message", firstError);
         body.put("details", errors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }

@@ -42,14 +42,15 @@ export const QuizTakePage: React.FC<QuizTakePageProps> = ({ quizId, onNavigate }
     setIsLoading(true);
     api.getQuizForTaking(quizId)
       .then((data) => {
-        setQuiz(data.quiz);
-        setNoteTitle(data.noteTitle);
-        setSubject(data.subject);
-        setQuestions(data.questions);
+        setQuiz(data.quiz || null);
+        setNoteTitle(data.noteTitle || 'Practice Quiz');
+        setSubject(data.subject || '');
+        setQuestions(Array.isArray(data?.questions) ? data.questions : []);
       })
       .catch((err) => {
         console.error('Failed to load quiz:', err);
         showToast('Unable to start quiz.', 'error');
+        setQuestions([]);
       })
       .finally(() => setIsLoading(false));
   }, [quizId]);

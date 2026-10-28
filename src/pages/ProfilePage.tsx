@@ -30,7 +30,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
 
     if (user?.role === 'ADMIN') {
       api.getAdminUsers()
-        .then((users) => setAdminUsers(users))
+        .then((users) => setAdminUsers(Array.isArray(users) ? users : []))
         .catch((err) => console.error('Failed to load admin users:', err));
     }
   }, [user]);

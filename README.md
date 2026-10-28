@@ -86,7 +86,7 @@
 │       │   ├── repository/            # Spring Data JPA Repositories
 │       │   └── service/               # AuthService, NoteService, SummaryService, QuizService, GeminiAiService
 │       ├── main/resources/
-│       │   ├── application.yml        # PostgreSQL, JPA, Flyway, JWT, Gemini configs
+│       │   ├── application.properties # PostgreSQL, JPA, Flyway, JWT, Gemini configs
 │       │   └── db/migration/
 │       │       └── V1__init_schema.sql# Flyway database migration script
 │       └── test/java/com/studymate/   # JUnit 5 & Mockito test suite

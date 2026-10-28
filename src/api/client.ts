@@ -213,5 +213,22 @@ export const api = {
   },
 
   // Analytics
-  getDashboardAnalytics: () => request<DashboardAnalytics>('/api/analytics/dashboard'),
+  getDashboardAnalytics: async () => {
+    const res = await request<any>('/api/analytics/dashboard');
+    return {
+      totalNotes: Number(res?.totalNotes) || 0,
+      totalQuizzesTaken: Number(res?.totalQuizzesTaken) || 0,
+      averageScorePercentage: Number(res?.averageScorePercentage) || 0,
+      studyTimeMinutes: Number(res?.studyTimeMinutes) || 0,
+      recentNotes: Array.isArray(res?.recentNotes) ? res.recentNotes : [],
+      recentAttempts: Array.isArray(res?.recentAttempts)
+        ? res.recentAttempts
+        : Array.isArray(res?.recentQuizzes)
+        ? res.recentQuizzes
+        : [],
+      scoreTrend: Array.isArray(res?.scoreTrend) ? res.scoreTrend : [],
+      subjectDistribution: Array.isArray(res?.subjectDistribution) ? res.subjectDistribution : [],
+      weakTopics: Array.isArray(res?.weakTopics) ? res.weakTopics : [],
+    } as DashboardAnalytics;
+  },
 };

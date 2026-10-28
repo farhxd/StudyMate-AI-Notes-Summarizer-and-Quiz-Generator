@@ -20,9 +20,10 @@ export default defineConfig(() => {
       host: '0.0.0.0',
       proxy: {
         '/api': {
-          target: process.env.VITE_API_PROXY_URL || 'http://localhost:8080',
+          target: process.env.VITE_API_PROXY_URL || 'http://127.0.0.1:8080',
           changeOrigin: true,
           secure: false,
+          ws: true,
         },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

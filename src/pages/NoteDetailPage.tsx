@@ -43,10 +43,12 @@ export const NoteDetailPage: React.FC<NoteDetailPageProps> = ({ noteId, onNaviga
     setIsLoading(true);
     api.getNoteById(noteId)
       .then((data) => {
-        setNote(data.note);
-        setSummaries(data.summaries);
-        setQuizzes(data.quizzes);
-        if (data.summaries.length === 0) {
+        setNote(data.note || null);
+        const loadedSummaries = Array.isArray(data.summaries) ? data.summaries : [];
+        const loadedQuizzes = Array.isArray(data.quizzes) ? data.quizzes : [];
+        setSummaries(loadedSummaries);
+        setQuizzes(loadedQuizzes);
+        if (loadedSummaries.length === 0) {
           // If no summary exists yet, default to summary tab so user can generate
           setActiveTab('summary');
         }

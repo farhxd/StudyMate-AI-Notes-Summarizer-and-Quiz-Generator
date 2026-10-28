@@ -82,6 +82,25 @@ public class AnalyticsService {
                         .build())
                 .collect(Collectors.toList());
 
+        List<NoteDtos.NoteResponse> recentNotes = notes.stream()
+                .limit(5)
+                .map(n -> NoteDtos.NoteResponse.builder()
+                        .id(n.getId())
+                        .userId(n.getUser().getId())
+                        .title(n.getTitle())
+                        .subject(n.getSubject())
+                        .fileName(n.getFileName())
+                        .fileType(n.getFileType())
+                        .fileSizeBytes(n.getFileSizeBytes())
+                        .rawText(n.getRawText())
+                        .wordCount(n.getWordCount())
+                        .processingStatus(n.getProcessingStatus())
+                        .statusMessage(n.getStatusMessage())
+                        .createdAt(n.getCreatedAt())
+                        .updatedAt(n.getUpdatedAt())
+                        .build())
+                .collect(Collectors.toList());
+
         return DashboardAnalyticsResponse.builder()
                 .totalNotes(totalNotes)
                 .totalQuizzesTaken(totalQuizzesTaken)
@@ -90,6 +109,9 @@ public class AnalyticsService {
                 .scoreTrend(trendPoints)
                 .subjectDistribution(subjectDistribution)
                 .recentQuizzes(recentQuizzes)
+                .recentAttempts(recentQuizzes)
+                .recentNotes(recentNotes)
+                .weakTopics(Collections.emptyList())
                 .build();
     }
 }

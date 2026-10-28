@@ -161,7 +161,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
           {isLoading ? (
             <p className="text-xs text-slate-400 py-6 text-center">Loading your notes...</p>
-          ) : analytics?.recentNotes.length === 0 ? (
+          ) : (analytics?.recentNotes?.length ?? 0) === 0 ? (
             <div className="py-8 text-center space-y-3">
               <FileText className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="text-xs text-slate-500 font-medium">You haven't uploaded any notes yet.</p>
@@ -174,7 +174,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
           ) : (
             <div className="space-y-3">
-              {analytics?.recentNotes.map((note) => (
+              {(analytics?.recentNotes || []).map((note) => (
                 <div
                   key={note.id}
                   onClick={() => onNavigate('note-detail', note.id)}
@@ -228,7 +228,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
           {isLoading ? (
             <p className="text-xs text-slate-400 py-6 text-center">Loading attempts...</p>
-          ) : analytics?.recentAttempts.length === 0 ? (
+          ) : (analytics?.recentAttempts?.length ?? 0) === 0 ? (
             <div className="py-8 text-center space-y-3">
               <HelpCircle className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="text-xs text-slate-500 font-medium">No quizzes taken yet.</p>
@@ -241,7 +241,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             </div>
           ) : (
             <div className="space-y-3">
-              {analytics?.recentAttempts.map((att) => (
+              {(analytics?.recentAttempts || []).map((att) => (
                 <div
                   key={att.id}
                   onClick={() => onNavigate('quiz-result', att.id)}
