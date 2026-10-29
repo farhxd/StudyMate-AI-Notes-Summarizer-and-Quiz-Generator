@@ -2,6 +2,8 @@ package com.studymate.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -33,15 +35,19 @@ public class Summary {
     @Column(name = "executive_summary", nullable = false, columnDefinition = "TEXT")
     private String executiveSummary;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "key_concepts", nullable = false, columnDefinition = "JSONB")
     private String keyConcepts;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "important_definitions", nullable = false, columnDefinition = "JSONB")
     private String importantDefinitions;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "formulas_and_terms", nullable = false, columnDefinition = "JSONB")
     private String formulasAndTerms;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "exam_takeaways", nullable = false, columnDefinition = "JSONB")
     private String examTakeaways;
 

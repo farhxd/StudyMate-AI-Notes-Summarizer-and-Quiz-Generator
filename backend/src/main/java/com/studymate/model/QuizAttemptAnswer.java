@@ -2,6 +2,8 @@ package com.studymate.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "quiz_attempt_answers")
@@ -33,6 +35,7 @@ public class QuizAttemptAnswer {
     @Column(name = "question_text", columnDefinition = "TEXT")
     private String questionText;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "JSONB")
     private String options;
 

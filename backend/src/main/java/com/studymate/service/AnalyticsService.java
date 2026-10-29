@@ -1,6 +1,7 @@
 package com.studymate.service;
 
 import com.studymate.dto.AnalyticsDto.*;
+import com.studymate.dto.NoteDtos;
 import com.studymate.dto.QuizDtos.QuizHistoryItemDto;
 import com.studymate.model.Note;
 import com.studymate.model.QuizAttempt;
