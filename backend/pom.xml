@@ -92,6 +92,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Dotenv for Environment Variable Management -->
+        <dependency>
+            <groupId>io.github.cdimascio</groupId>
+            <artifactId>dotenv-java</artifactId>
+            <version>3.2.0</version>
+        </dependency>
+
         <!-- Apache PDFBox for Academic PDF Notes Extraction -->
         <dependency>
             <groupId>org.apache.pdfbox</groupId>
