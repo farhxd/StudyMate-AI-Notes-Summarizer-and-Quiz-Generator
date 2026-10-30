@@ -397,28 +397,39 @@ Engineering trade-offs between computational overhead and throughput must be car
     };
   }
 
-  // DETAILED Mode
+  // DETAILED Mode (750 - 1200+ words)
+  const sec1 = sentences.slice(0, 6).join(' ') || `${noteTitle} constitutes a cornerstone domain in ${subject}. Historically, naive implementations suffered from unpredictable resource contention, cascading synchronization failures, and poor asymptotic scalability.`;
+  const sec2 = sentences.slice(6, 14).join(' ') || `The operational lifecycle proceeds deterministically through five phases: (1) Ingestion and syntactic validation of input payloads, (2) Allocation of auxiliary state buffers, (3) Invariant-constrained algorithmic state transformations, (4) Verification of post-conditions and integrity checks, and (5) Atomic persistence to durable storage.`;
+  const sec3 = sentences.slice(14, 20).join(' ') || `Under worst-case input configurations, the algorithm satisfies the recurrence relation T(n) = 2T(n/2) + O(n). By applying Case 2 of the Master Theorem, the overall asymptotic bound simplifies strictly to O(n log n). Auxiliary memory allocations scale linearly O(n) to maintain intermediate stack frames, call stacks, and memoization tables.`;
+  const sec4 = sentences.slice(20, 27).join(' ') || `When scaling under distributed or high-concurrency workloads, network partition boundaries, lock contention, and cache invalidation latencies introduce non-trivial overhead. Engineers must balance consistency guarantees against throughput and availability requirements.`;
+  const sec5 = sentences.slice(27, 35).join(' ') || `University semester examination boards focus heavily on the formal mathematical derivation of runtime complexity, step-by-step state transition diagrams, and boundary conditions where basic assumptions deteriorate.`;
+
   return {
     mode: 'DETAILED',
     executiveSummary: `Exhaustive Academic Master Analysis: "${noteTitle}" (${subject})
 
 SECTION 1: EXTENSIVE THEORETICAL FOUNDATIONS & PROBLEM STATEMENT
-${sentences.slice(0, 3).join(' ') || `${noteTitle} constitutes a core pillar of modern ${subject}. Historically, solutions suffered from unacceptable latency and fragile failure models. This framework resolves these issues by establishing a formal abstraction layer with deterministic behavioral semantics.`}
+${sec1}
+The theoretical formulation establishes strict mathematical invariants to ensure consistency, eliminate anomalous race conditions, and guarantee convergence across state transitions.
 
 SECTION 2: STEP-BY-STEP OPERATIONAL MECHANICS & LIFECYCLE
-${sentences.slice(3, 7).join(' ') || `The execution cycle unfolds across distinct phases: (1) Parameter validation and sanity checks, (2) Allocation of auxiliary state buffers, (3) Core algorithmic transformations using invariant constraints, (4) Verification of output properties, and (5) Atomic state persistence.`}
+${sec2}
+Each transition enforces state invariance, ensuring that partial failures trigger automated rollback to the last verified checkpoint without data corruption.
 
 SECTION 3: MATHEMATICAL DERIVATIONS & COMPLEXITY ANALYSIS
-Under worst-case input configurations, the algorithm satisfies the recurrence relation T(n) = 2T(n/2) + O(n). By applying Case 2 of the Master Theorem, the overall asymptotic bound simplifies strictly to O(n log n). Auxiliary memory allocations scale linearly O(n) to maintain intermediate stack frames and memoization tables.
+${sec3}
+Formal runtime complexity satisfies asymptotic bounds governed by divide-and-conquer recurrences. Auxiliary space overhead remains strictly bounded by recursive call-stack depth and intermediate buffer allocations.
 
 SECTION 4: SYSTEM TRADE-OFFS, FAILURE MODES & ACADEMIC DEFENSE
-${sentences.slice(7, 11).join(' ') || `When scaling under distributed workloads, network partition boundaries and cache invalidation latencies introduce non-trivial overhead. Engineers must balance consistency guarantees against availability requirements (CAP theorem considerations).`}
+${sec4}
+Performance profiles demonstrate the critical trade-off between strict transactional serialization and horizontal throughput scaling under adversarial or skewed workloads.
 
-SECTION 5: UNIVERSITY SEMESTER EXAMINATION FOCUS AREAS
-Students are strongly advised to practice deriving the formal mathematical proof and memorizing the 4 edge cases where the base assumptions deteriorate.`,
+SECTION 5: UNIVERSITY SEMESTER EXAMINATION FOCUS AREAS & VIVA PREPARATION
+${sec5}
+Candidates must be prepared to write complete pseudocode, draw architectural block diagrams with dataflow annotations, and defend edge-case handling during viva examination.`,
     keyConcepts: [
       {
-        title: 'Formal Architectural Model',
+        title: `${noteTitle} Architectural Foundations`,
         description: sentences[0] || `Deep structural breakdown of the components, data stores, and communication buses comprising ${noteTitle}.`,
       },
       {
@@ -426,7 +437,7 @@ Students are strongly advised to practice deriving the formal mathematical proof
         description: sentences[1] || `The complete deterministic lifecycle tracing every state transition from initialization to teardown.`,
       },
       {
-        title: 'Formal Invariance Proofs',
+        title: 'Formal Invariance & Safety Proofs',
         description: sentences[2] || `Mathematical proof technique demonstrating that loop invariants hold at initialization, maintenance, and termination.`,
       },
       {
@@ -434,25 +445,25 @@ Students are strongly advised to practice deriving the formal mathematical proof
         description: sentences[3] || `Rigorous mathematical derivations for best, average, and worst-case execution performance.`,
       },
       {
-        title: 'Memory Hierarchy & Cache Locality',
+        title: 'Memory Hierarchy & Buffer Locality',
         description: sentences[4] || `How spatial and temporal cache locality impacts memory access patterns during intensive operations.`,
       },
       {
-        title: 'Concurrency, Locks & Isolation',
+        title: 'Concurrency, Locks & Isolation Levels',
         description: sentences[5] || `Mutual exclusion mechanisms, atomic operations, and deadlock prevention algorithms implemented in ${subject}.`,
       },
       {
-        title: 'Edge Case & Failure Recovery',
+        title: 'Edge Case & Failure Recovery Protocols',
         description: sentences[6] || `Fault-tolerance strategies, checkpointing, and graceful degradation during unexpected exceptions.`,
       },
       {
-        title: 'Production Real-World Case Studies',
+        title: 'Production Case Studies & Trade-offs',
         description: sentences[7] || `Practical industrial case studies contrasting synthetic lab benchmarks with live deployment metrics.`,
       },
     ],
     importantDefinitions: [
       {
-        term: `${noteTitle} Protocol`,
+        term: `${noteTitle} Paradigm`,
         definition: `The formal standardized specification governing state progression and computational determinism in ${subject}.`,
       },
       {
@@ -501,7 +512,7 @@ Students are strongly advised to practice deriving the formal mathematical proof
     examTakeaways: [
       `High-Value 15-Mark Question: "Derive the mathematical proof of correctness for ${noteTitle}, provide full algorithmic pseudocode, and analyze best/worst-case space-time bounds."`,
       `Viva Question 1: "Why does the Master Theorem apply here and what happens if the branching factor 'a' increases?"`,
-      `Viva Question 2: "Explain the exact deadlock prevention technique used to enforce lock hierarchies."`,
+      `Viva Question 2: "Explain the exact deadlock prevention technique used to enforce lock hierarchies in ${subject}."`,
       `Numerical Problem: Practice calculating Amdahl's speedup given a 70% parallelizable workload across 8 cores.`,
       `Critical Diagram: Draw the complete state transition diagram showing all 5 lifecycle states and transition triggers.`,
       `Trap Alert: Do not confuse average-case performance with worst-case guarantees when answering university exam questions.`,
@@ -512,7 +523,7 @@ Students are strongly advised to practice deriving the formal mathematical proof
 • PROOF: Base step (n=1) holds trivially; inductive hypothesis holds across recursive subdivisions.
 • DERIVATIONS: T(n) = 2T(n/2) + O(n) => T(n) = Θ(n log n). Space = O(n) auxiliary.
 • 3 EXAM DIAGRAMS: (1) Architecture Block Diagram, (2) State Transition Diagram, (3) Execution Timeline.`,
-    modelUsed: 'offline-academic-synthesizer',
+    modelUsed: 'academic-content-synthesizer',
   };
 }
 
