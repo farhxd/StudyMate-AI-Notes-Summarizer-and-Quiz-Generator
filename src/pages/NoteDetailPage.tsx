@@ -223,49 +223,65 @@ ${currentSummary.quickRevision}`;
       {activeTab === 'summary' && (
         <div className="space-y-6">
           {/* Summary Control Bar */}
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold text-slate-700">Detail Level:</span>
-              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-                {(['SHORT', 'MEDIUM', 'DETAILED'] as SummaryMode[]).map((mode) => (
+          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-slate-700">Detail Level:</span>
+                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  {(['SHORT', 'MEDIUM', 'DETAILED'] as SummaryMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => setSummaryMode(mode)}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        summaryMode === mode
+                          ? 'bg-white text-indigo-700 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {mode.charAt(0) + mode.slice(1).toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {currentSummary && (
                   <button
-                    key={mode}
-                    onClick={() => setSummaryMode(mode)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                      summaryMode === mode
-                        ? 'bg-white text-indigo-700 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                    onClick={copySummaryText}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
                   >
-                    {mode.charAt(0) + mode.slice(1).toLowerCase()}
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? 'Copied' : 'Copy Summary'}
                   </button>
-                ))}
+                )}
+
+                <button
+                  onClick={handleGenerateSummary}
+                  disabled={isGeneratingSummary}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm shadow-indigo-600/30 transition-all disabled:opacity-50 hover:scale-102"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {isGeneratingSummary
+                    ? 'Analyzing & Synthesizing...'
+                    : summaries.length > 0
+                    ? `Regenerate (${summaryMode.toLowerCase()})`
+                    : `Generate (${summaryMode.toLowerCase()})`}
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              {currentSummary && (
-                <button
-                  onClick={copySummaryText}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Copied' : 'Copy Summary'}
-                </button>
-              )}
-
-              <button
-                onClick={handleGenerateSummary}
-                disabled={isGeneratingSummary}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm shadow-indigo-600/30 transition-all disabled:opacity-50 hover:scale-102"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {isGeneratingSummary
-                  ? 'Analyzing & Synthesizing...'
-                  : summaries.length > 0
-                  ? 'Regenerate Summary'
-                  : 'Generate AI Summary'}
-              </button>
+            {/* Mode Description Banner */}
+            <div className="text-[11px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 flex items-center gap-2">
+              <span className="font-bold text-indigo-700">
+                {summaryMode === 'SHORT' && '⚡ High-Yield Cramming:'}
+                {summaryMode === 'MEDIUM' && '📘 Curriculum Core:'}
+                {summaryMode === 'DETAILED' && '🔬 Comprehensive Analytical:'}
+              </span>
+              <span>
+                {summaryMode === 'SHORT' && '~150 words high-yield synopsis, 3 core axioms, formulas, and 60-second exam cramming card.'}
+                {summaryMode === 'MEDIUM' && '350–500 words across 3 structured sections, 5 key concepts, definitions, and core formulas.'}
+                {summaryMode === 'DETAILED' && '750–1200+ words deep analytical dive: formal proofs, architecture trade-offs, derivations, failure modes, and marking criteria.'}
+              </span>
             </div>
           </div>
 
@@ -293,19 +309,35 @@ ${currentSummary.quickRevision}`;
           {currentSummary ? (
             <div className="space-y-6">
               {/* Executive Overview */}
-              <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <GraduationCap className="w-5 h-5 text-indigo-600" />
-                    Executive Academic Summary
-                  </h3>
+              <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <GraduationCap className="w-5 h-5 text-indigo-600" />
+                      Executive Academic Summary
+                    </h3>
+                    <span
+                      className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
+                        currentSummary.mode === 'DETAILED'
+                          ? 'bg-purple-50 text-purple-700 border-purple-200'
+                          : currentSummary.mode === 'SHORT'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                      }`}
+                    >
+                      {currentSummary.mode || 'MEDIUM'} MODE
+                    </span>
+                    <span className="text-[11px] text-slate-500 font-mono">
+                      ~{currentSummary.executiveSummary?.trim().split(/\s+/).length || 0} words
+                    </span>
+                  </div>
                   <span className="text-[11px] font-mono text-slate-400">
-                    Model: {currentSummary.modelUsed || 'gemini-3.8-flash'}
+                    Engine: {currentSummary.modelUsed || 'gemini-3.8-flash'}
                   </span>
                 </div>
-                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-normal">
+                <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-normal space-y-2">
                   {currentSummary.executiveSummary}
-                </p>
+                </div>
               </div>
 
               {/* Key Concepts Grid */}

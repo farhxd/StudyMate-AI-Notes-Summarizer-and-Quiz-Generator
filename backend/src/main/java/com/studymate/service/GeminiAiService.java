@@ -43,18 +43,43 @@ public class GeminiAiService {
     }
 
     public SummaryDtos.SummaryResponse generateAcademicSummary(String noteTitle, String subject, String noteContent, SummaryMode mode) {
-        int lengthGuide = switch (mode) {
-            case SHORT -> 200;
-            case MEDIUM -> 500;
-            case DETAILED -> 1000;
+        String modeDirective = switch (mode) {
+            case SHORT -> """
+                MODE: SHORT (5-Minute Quick Revision)
+                - "executiveSummary": 120-180 words concise bulleted or high-yield synthesis.
+                - "keyConcepts": 3 essential foundational concepts.
+                - "importantDefinitions": 2-3 key terminology definitions.
+                - "formulasAndTerms": 1-2 core equations, runtime asymptotic bounds, or syntax laws.
+                - "examTakeaways": 3 sharp exam questions or viva traps.
+                """;
+            case MEDIUM -> """
+                MODE: MEDIUM (Standard Semester Exam Preparation)
+                - "executiveSummary": 350-500 words across 2 to 3 substantive academic paragraphs explaining mechanisms, theoretical principles, and operational trade-offs.
+                - "keyConcepts": 5 comprehensive key concepts with deep context.
+                - "importantDefinitions": 4-6 crucial terminology definitions suitable for university exam marking schemes.
+                - "formulasAndTerms": 3-4 formulas, complexity derivations (Time/Space O-notation), or syntax breakdowns.
+                - "examTakeaways": 5 high-probability semester examination questions and focus areas.
+                """;
+            case DETAILED -> """
+                MODE: DETAILED (Master Deep-Dive Analysis for 10-15 Mark Questions)
+                - "executiveSummary": 750-1200 words across 4 to 6 exhaustive analytical sections covering: (1) Formal Problem Statement, (2) Step-by-Step Execution Lifecycle, (3) Mathematical Proofs & Complexity Derivations, (4) Architecture Trade-offs & Failure Modes, and (5) University Marking Criteria.
+                - "keyConcepts": 7-10 in-depth key concepts detailing internal architecture, invariants, and edge cases.
+                - "importantDefinitions": 6-10 rigorous academic definitions with exact parameters.
+                - "formulasAndTerms": 4-8 formulas, asymptotic derivations (Time/Space O-notation), or syntax breakdowns.
+                - "examTakeaways": 7-10 high-probability exam topics, likely edge cases, viva traps, and derivations.
+                """;
         };
 
         String systemInstruction = """
-            You are an expert college university professor and examination mentor.
+            You are a distinguished university professor and academic examination mentor in %s.
             Analyze the provided educational lecture notes and generate a structured, rigorous, exam-oriented academic summary.
+            
+            %s
+            
+            CRITICAL: Do NOT return a generic placeholder or brief 2-line summary. Adhere strictly to the requested word count and structural depth.
             Output ONLY valid raw JSON with this exact schema:
             {
-              "executiveSummary": "Concise high-level overview (approx. %d words)",
+              "executiveSummary": "Rich, multi-paragraph academic overview matching the requested word count",
               "keyConcepts": [
                 {"title": "Concept Name", "description": "Academic explanation"}
               ],
@@ -70,10 +95,10 @@ public class GeminiAiService {
               "quickRevision": "3-5 sentence final recap for 5 minutes before the exam"
             }
             Do NOT include markdown formatting like ```json or ```. Return pure JSON only.
-            """.formatted(lengthGuide);
+            """.formatted(subject != null ? subject : "Engineering and Computer Science", modeDirective);
 
         String userPrompt = "Subject: %s\nTopic Title: %s\n\nLecture Content:\n%s"
-                .formatted(subject, noteTitle, noteContent.substring(0, Math.min(noteContent.length(), 20000)));
+                .formatted(subject, noteTitle, noteContent.substring(0, Math.min(noteContent.length(), 30000)));
 
         if (!isConfigured()) {
             return generateLocalFallbackSummary(noteTitle, subject, noteContent, mode);
