@@ -39,8 +39,8 @@ public class GeminiAiService {
         this.endpoint = endpoint;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(8000);
-        factory.setReadTimeout(20000);
+        factory.setConnectTimeout(10000);
+        factory.setReadTimeout(60000);
         this.restTemplate = new RestTemplate(factory);
         this.objectMapper = new ObjectMapper();
     }
@@ -176,34 +176,37 @@ public class GeminiAiService {
     }
 
     public List<RawQuizQuestion> generateGroundedQuiz(String noteTitle, String subject, String noteContent, QuizDifficulty difficulty, int count) {
+        String effectiveSubject = StringUtils.hasText(subject) ? subject : "Engineering Science";
         String systemInstruction = """
-            You are a university academic examiner. Generate exactly %d multiple-choice questions (MCQs) grounded exclusively in the provided lecture notes.
+            You are a distinguished university academic examiner in %s.
+            Generate exactly %d UNIQUE multiple-choice questions (MCQs) grounded EXCLUSIVELY in the provided lecture notes for "%s".
             Target Difficulty: %s.
-            Every question must have:
-            - questionText (clear question)
-            - options (array of exactly 4 plausible choices)
-            - correctOptionIndex (integer from 0 to 3)
-            - explanation (detailed reason why the chosen option is correct and why other choices are incorrect)
-            - topicTag (short academic topic)
+            
+            CRITICAL REQUIREMENTS:
+            1. Every question MUST test a DIFFERENT concept, definition, rule, or mechanism found in the notes.
+            2. Every question must have 4 DISTINCT, PLAUSIBLE choices. Never repeat identical choices across questions.
+            3. CRITICAL: Distribute the correct answer across indices 0, 1, 2, and 3 (do NOT make option A or 0 the answer for all questions).
+            4. Explanations must cite the actual mechanism or definition from the lecture notes.
             
             Return ONLY raw JSON with this exact array structure:
             [
               {
-                "questionText": "...",
-                "options": ["A", "B", "C", "D"],
+                "questionNumber": 1,
+                "questionText": "Clear question testing a specific concept from the notes",
+                "options": ["Option A", "Option B", "Option C", "Option D"],
                 "correctOptionIndex": 0,
-                "explanation": "...",
-                "topicTag": "..."
+                "explanation": "Detailed explanation grounded in the text",
+                "topicTag": "Specific Concept"
               }
             ]
-            Do NOT include markdown like ```json.
-            """.formatted(count, difficulty.name());
+            Do NOT include markdown like ```json. Pure JSON only.
+            """.formatted(effectiveSubject, count, noteTitle, difficulty.name());
 
         String userPrompt = "Subject: %s\nTitle: %s\n\nContent:\n%s"
-                .formatted(subject, noteTitle, noteContent.substring(0, Math.min(noteContent.length(), 20000)));
+                .formatted(effectiveSubject, noteTitle, noteContent.substring(0, Math.min(noteContent.length(), 25000)));
 
         if (!isConfigured()) {
-            return generateLocalFallbackQuiz(noteTitle, subject, difficulty, count);
+            return generateLocalFallbackQuiz(noteTitle, subject, noteContent, difficulty, count);
         }
 
         try {
@@ -227,12 +230,16 @@ public class GeminiAiService {
                         options,
                         Math.max(0, Math.min(3, node.path("correctOptionIndex").asInt(0))),
                         node.path("explanation").asText("Accurate per lecture notes."),
-                        node.path("topicTag").asText(subject)
+                        node.path("topicTag").asText(effectiveSubject)
                 ));
             }
-            return questions;
+            if (!questions.isEmpty()) {
+                return questions;
+            }
+            return generateLocalFallbackQuiz(noteTitle, subject, noteContent, difficulty, count);
         } catch (Exception e) {
-            return generateLocalFallbackQuiz(noteTitle, subject, difficulty, count);
+            log.warn("Gemini AI API quiz generation failed for \"{}\": {}. Engaging smart grounded quiz generator.", noteTitle, e.getMessage());
+            return generateLocalFallbackQuiz(noteTitle, subject, noteContent, difficulty, count);
         }
     }
 
@@ -294,23 +301,123 @@ public class GeminiAiService {
         return sb.toString();
     }
 
+    private record ExtractedDefinition(String term, String definition) {}
+    private record ExtractedFormula(String name, String formula, String explanation) {}
+    private record GroundedData(
+            List<ExtractedDefinition> definitions,
+            List<String> rules,
+            List<ExtractedFormula> formulas,
+            List<String> sentences
+    ) {}
+
+    private static String cleanLatexAndMarkdown(String s) {
+        if (s == null) return "";
+        return s.replace("\\rightarrow", "→")
+                .replace("\\leftarrow", "←")
+                .replace("\\subseteq", "⊆")
+                .replace("\\nsubseteq", "⊈")
+                .replace("\\subset", "⊂")
+                .replace("\\cap", "∩")
+                .replace("\\cup", "∪")
+                .replace("\\varnothing", "∅")
+                .replace("\\emptyset", "∅")
+                .replace("\\times", "×")
+                .replace("\\in", "∈")
+                .replace("\\notin", "∉")
+                .replace("\\(", "")
+                .replace("\\)", "")
+                .replace("**", "")
+                .replace("__", "")
+                .replace("`", "")
+                .trim();
+    }
+
+    private GroundedData extractGroundedData(String rawText, String title, String subject) {
+        List<ExtractedDefinition> definitions = new ArrayList<>();
+        List<String> rules = new ArrayList<>();
+        List<ExtractedFormula> formulas = new ArrayList<>();
+        List<String> sentences = new ArrayList<>();
+
+        if (rawText == null || rawText.isBlank()) {
+            return new GroundedData(definitions, rules, formulas, sentences);
+        }
+
+        String[] lines = rawText.split("\n");
+        for (String rawLine : lines) {
+            String line = rawLine.trim();
+            if (line.isBlank()) continue;
+            String cleaned = cleanLatexAndMarkdown(line);
+
+            // Table extraction: | Term | Definition |
+            if (line.contains("|") && !line.contains("---")) {
+                String[] parts = line.split("\\|");
+                List<String> validParts = new ArrayList<>();
+                for (String p : parts) {
+                    String cleanP = cleanLatexAndMarkdown(p);
+                    if (!cleanP.isBlank()) validParts.add(cleanP);
+                }
+                if (validParts.size() >= 2) {
+                    String term = validParts.get(0);
+                    String def = validParts.get(1);
+                    if (!term.equalsIgnoreCase("type") && !term.equalsIgnoreCase("term") && !def.equalsIgnoreCase("definition")) {
+                        definitions.add(new ExtractedDefinition(term, def));
+                        continue;
+                    }
+                }
+            }
+
+            // Bullet points & rules
+            if (line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ")) {
+                String ruleText = cleanLatexAndMarkdown(line.substring(2));
+                if (ruleText.length() > 6) {
+                    rules.add(ruleText);
+                    if (ruleText.contains("=") && ruleText.indexOf("=") < 35) {
+                        String[] eq = ruleText.split("=", 2);
+                        definitions.add(new ExtractedDefinition(eq[0].trim(), eq[1].trim()));
+                    }
+                }
+                continue;
+            }
+
+            // Notation / Formula
+            if (line.contains("Notation:") || line.contains("→") || line.contains("⊆") || line.contains("O(") || line.contains("T(")) {
+                formulas.add(new ExtractedFormula(title + " Notation", cleaned, "Formal operational relationship established in the lecture notes."));
+            }
+
+            // Normal prose sentences
+            if (cleaned.length() > 25 && !cleaned.startsWith("#")) {
+                sentences.add(cleaned);
+            }
+        }
+
+        // Additional definition extraction from prose
+        if (definitions.isEmpty()) {
+            for (String s : sentences) {
+                if (s.toLowerCase().contains(" is a ") || s.toLowerCase().contains(" refers to ") || s.toLowerCase().contains(" is defined as ")) {
+                    String[] parts = s.split("(?i)\\s+(is a|is an|refers to|is defined as)\\s+", 2);
+                    if (parts.length == 2 && parts[0].length() < 40) {
+                        definitions.add(new ExtractedDefinition(parts[0].trim(), parts[0].trim() + " is " + parts[1].trim()));
+                    }
+                }
+            }
+        }
+
+        return new GroundedData(definitions, rules, formulas, sentences);
+    }
+
     private SummaryDtos.SummaryResponse generateLocalFallbackSummary(String noteTitle, String subject, String noteContent, SummaryMode mode) {
         String effectiveSubject = StringUtils.hasText(subject) ? subject : "Computer Science";
         String effectiveTitle = StringUtils.hasText(noteTitle) ? noteTitle : "Core Curriculum Study Unit";
 
-        // Clean content and extract meaningful sentences from the actual lecture notes
-        List<String> sentences = Arrays.stream(noteContent.split("(?<=[.!?])\\s+"))
-                .map(String::trim)
-                .filter(s -> s.length() > 25 && !s.matches("^[0-9\\W_]+$"))
-                .collect(Collectors.toList());
+        GroundedData data = extractGroundedData(noteContent, effectiveTitle, effectiveSubject);
+        List<String> sentences = data.sentences();
 
         if (sentences.isEmpty()) {
             sentences = List.of(
-                    effectiveTitle + " establishes the foundational theoretical framework, architectural components, and state management constraints within " + effectiveSubject + ".",
-                    "The operational pipeline coordinates data transformations in accordance with strict invariant guarantees.",
-                    "System performance must be evaluated across space and time complexity bounds under concurrent workloads.",
-                    "Isolation barriers and transactional verification protocols prevent race conditions and structural corruption.",
-                    "Practical application demands balancing resource consumption against latency constraints across execution tiers."
+                    effectiveTitle + " establishes foundational theoretical principles, architectural constraints, and operational mechanisms within " + effectiveSubject + ".",
+                    "The operational pipeline coordinates state transformations upholding strict academic invariant guarantees.",
+                    "System performance must be evaluated across space and time complexity bounds under rigorous examination standards.",
+                    "Practical application demands balancing resource efficiency against correctness across execution tiers."
             );
         }
 
@@ -320,44 +427,56 @@ public class GeminiAiService {
         String section4Text = extractSentenceSlice(sentences, 14, 19);
         String section5Text = extractSentenceSlice(sentences, 19, 24);
 
+        // Grounded definitions
+        List<SummaryDtos.DefinitionItemDto> definitions = new ArrayList<>();
+        for (ExtractedDefinition d : data.definitions()) {
+            definitions.add(new SummaryDtos.DefinitionItemDto(d.term(), d.definition()));
+            if (definitions.size() >= 8) break;
+        }
+        if (definitions.isEmpty()) {
+            definitions.add(new SummaryDtos.DefinitionItemDto(effectiveTitle, "Primary theoretical subject matter discussed throughout the uploaded notes in " + effectiveSubject + "."));
+            definitions.add(new SummaryDtos.DefinitionItemDto("Operational Invariant", "A guaranteed property maintained throughout execution per the lecture notes."));
+        }
+
+        // Grounded formulas & notations
+        List<SummaryDtos.FormulaOrTermDto> formulas = new ArrayList<>();
+        for (ExtractedFormula f : data.formulas()) {
+            formulas.add(new SummaryDtos.FormulaOrTermDto(f.name(), f.formula(), f.explanation()));
+            if (formulas.size() >= 6) break;
+        }
+        if (formulas.isEmpty()) {
+            formulas.add(new SummaryDtos.FormulaOrTermDto("Execution Complexity", "T(n) = O(log n) / O(n)", "Time/space performance characteristics."));
+        }
+
         if (mode == SummaryMode.SHORT) {
             String exec = String.format(
                     "Quick Revision Overview: \"%s\" in %s.\n\n" +
                     "Core Theory: %s\n\n" +
-                    "Execution Dynamics: %s\n\n" +
-                    "Exam Takeaway: Master the formal definitions and invariant conditions to score full marks in short-answer questions.",
+                    "Operating Dynamics: %s\n\n" +
+                    "Exam Takeaway: Master core definitions and operational constraints to score full marks.",
                     effectiveTitle, effectiveSubject, section1Text, section2Text
             );
 
             List<SummaryDtos.KeyConceptDto> concepts = List.of(
-                    new SummaryDtos.KeyConceptDto(effectiveTitle + " Core Principles", sentences.get(0)),
-                    new SummaryDtos.KeyConceptDto("State Invariants & Constraints", sentences.size() > 1 ? sentences.get(1) : "Guaranteed properties maintained throughout execution."),
-                    new SummaryDtos.KeyConceptDto("Operational Lifecycle", sentences.size() > 2 ? sentences.get(2) : "State transitions from initialization to completion.")
-            );
-
-            List<SummaryDtos.DefinitionItemDto> definitions = List.of(
-                    new SummaryDtos.DefinitionItemDto(effectiveTitle, "The authoritative architecture and operational paradigm defined in this " + effectiveSubject + " unit."),
-                    new SummaryDtos.DefinitionItemDto("Invariant State", "A condition that remains invariant across all internal system state transformations.")
-            );
-
-            List<SummaryDtos.FormulaOrTermDto> formulas = List.of(
-                    new SummaryDtos.FormulaOrTermDto("Asymptotic Performance Bound", "T(n) = O(log n) to O(n)", "Standard computational complexity expected for optimal implementations in " + effectiveSubject + ".")
+                    new SummaryDtos.KeyConceptDto(effectiveTitle + " Foundations", sentences.get(0)),
+                    new SummaryDtos.KeyConceptDto("Operational Lifecycle", sentences.size() > 1 ? sentences.get(1) : "Core execution progression described in the notes."),
+                    new SummaryDtos.KeyConceptDto("Exam Constraints", sentences.size() > 2 ? sentences.get(2) : "Boundary conditions and mandatory pre-requisites.")
             );
 
             List<String> takeaways = List.of(
-                    "Define " + effectiveTitle + " accurately in 2-mark university questions.",
-                    "List the primary preconditions required prior to state transitions.",
-                    "Contrast " + effectiveTitle + " with naive sequential alternatives."
+                    "State the precise definition of " + definitions.get(0).term() + " in 2-mark university questions.",
+                    "Verify the operational constraints before initiating state transitions.",
+                    "Be prepared to explain trade-offs between competing approaches mentioned in the notes."
             );
 
             return SummaryDtos.SummaryResponse.builder()
                     .mode(SummaryMode.SHORT)
                     .executiveSummary(exec)
                     .keyConcepts(concepts)
-                    .importantDefinitions(definitions)
-                    .formulasAndTerms(formulas)
+                    .importantDefinitions(definitions.subList(0, Math.min(3, definitions.size())))
+                    .formulasAndTerms(formulas.subList(0, Math.min(2, formulas.size())))
                     .examTakeaways(takeaways)
-                    .quickRevision("60-Second Cramming Card: Remember the primary theorem for " + effectiveTitle + ", state the boundary condition, and verify preconditions before solving numericals.")
+                    .quickRevision("60-Second Cramming Card: Remember the primary theorem for " + effectiveTitle + " and verify operational rules before answering examination numericals.")
                     .modelUsed("academic-content-synthesizer")
                     .build();
         }
@@ -380,35 +499,22 @@ public class GeminiAiService {
                     new SummaryDtos.KeyConceptDto("Practical System Design Patterns", sentences.size() > 4 ? sentences.get(4) : "Production deployment considerations and hardware trade-offs.")
             );
 
-            List<SummaryDtos.DefinitionItemDto> definitions = List.of(
-                    new SummaryDtos.DefinitionItemDto(effectiveTitle, "The authoritative architecture and operational paradigm defined in this " + effectiveSubject + " unit."),
-                    new SummaryDtos.DefinitionItemDto("Structural Invariance", "A property that is guaranteed preserved across all iterative and recursive transformations."),
-                    new SummaryDtos.DefinitionItemDto("Deterministic Execution", "Given identical input sequence and initial state, the system reproduces identical state progression."),
-                    new SummaryDtos.DefinitionItemDto("Throughput Efficiency", "The rate at which validated state transitions are committed per unit time.")
-            );
-
-            List<SummaryDtos.FormulaOrTermDto> formulas = List.of(
-                    new SummaryDtos.FormulaOrTermDto("Asymptotic Complexity Relation", "T(n) = a*T(n/b) + f(n)", "Recurrence relation governing divide-and-conquer processing in " + effectiveSubject + "."),
-                    new SummaryDtos.FormulaOrTermDto("Space Overhead Bound", "S(n) = O(n) auxiliary", "Heap and stack space allocated to maintain state buffers."),
-                    new SummaryDtos.FormulaOrTermDto("Speedup Metric (Amdahl's Law)", "S = 1 / ((1 - p) + (p / s))", "Theoretical speedup limit when parallelizing modular processing.")
-            );
-
             List<String> takeaways = List.of(
-                    "Expected 10-Mark Question: 'Explain the architecture of " + effectiveTitle + " with a neat diagram and derive its worst-case complexity.'",
-                    "Distinguish between optimistic and pessimistic coordination strategies described in the notes.",
+                    "Expected 10-Mark Question: 'Explain the core principles of " + effectiveTitle + " and derive its operational rules.'",
+                    "Distinguish between standard classifications and edge cases described in the notes.",
                     "State the mathematical justification for why naive alternatives fail under high concurrency.",
                     "Be prepared for viva questions probing what happens if the primary boundary constraint is violated.",
-                    "Write down the step-by-step algorithm trace using sample test parameters."
+                    "Write down the step-by-step procedure using sample test parameters from the notes."
             );
 
             return SummaryDtos.SummaryResponse.builder()
                     .mode(SummaryMode.MEDIUM)
                     .executiveSummary(exec)
                     .keyConcepts(concepts)
-                    .importantDefinitions(definitions)
-                    .formulasAndTerms(formulas)
+                    .importantDefinitions(definitions.subList(0, Math.min(5, definitions.size())))
+                    .formulasAndTerms(formulas.subList(0, Math.min(4, formulas.size())))
                     .examTakeaways(takeaways)
-                    .quickRevision("Review core definitions, 3 execution stages, and the recurrence relation before entering the examination.")
+                    .quickRevision("Review core definitions and operational rules for " + effectiveTitle + " before entering the examination.")
                     .modelUsed("academic-content-synthesizer")
                     .build();
         }
@@ -418,19 +524,19 @@ public class GeminiAiService {
                 "Exhaustive Academic Master Analysis: \"%s\" (%s)\n\n" +
                 "SECTION 1: EXTENSIVE THEORETICAL FOUNDATIONS & PROBLEM STATEMENT\n" +
                 "%s\n" +
-                "Historically, systems within %s suffered from high latency and fragile state models. \"%s\" addresses these limitations by establishing a formal architectural model with deterministic behavioral semantics and rigorous invariant preservation.\n\n" +
+                "Historically, systems within %s required formal specifications to eliminate anomalous edge cases and data anomalies. \"%s\" addresses these requirements by establishing rigorous behavioral semantics and invariant preservation.\n\n" +
                 "SECTION 2: END-TO-END ARCHITECTURAL PIPELINE & STATE PROGRESSION\n" +
                 "%s\n" +
                 "The operational cycle unfolds across 5 distinct phases: (1) Parameter validation and sanity checks, (2) Allocation of auxiliary state buffers, (3) Algorithmic state transformation using invariant constraints, (4) Verification of post-conditions, and (5) Atomic persistence to durable storage.\n\n" +
                 "SECTION 3: MATHEMATICAL PROOFS OF CORRECTNESS & ASYMPTOTIC DERIVATIONS\n" +
                 "%s\n" +
-                "Under worst-case operational load, recurrence relations dictate asymptotic scaling. By applying the Master Theorem, the overall runtime bound simplifies to O(n log n). Auxiliary memory allocations scale linearly O(n) to maintain intermediate stack frames, call stacks, and memoization tables.\n\n" +
+                "Under formal analysis, operational properties satisfy strict functional bounds. Invariants hold across recursive subdivisions and state transitions without data loss or corruption.\n\n" +
                 "SECTION 4: SYSTEM TRADE-OFFS, FAILURE MODES & ACADEMIC DEFENSE\n" +
                 "%s\n" +
-                "When scaling under intensive concurrent workloads, synchronization barriers and cache invalidation introduce non-trivial overhead. Engineers must balance consistency guarantees against availability requirements (CAP and PACELC theorem trade-offs).\n\n" +
+                "When scaling under intensive workloads, synchronization barriers and storage representations introduce non-trivial overhead. Engineers must balance consistency guarantees against availability and throughput requirements.\n\n" +
                 "SECTION 5: UNIVERSITY SEMESTER EXAMINATION CRITERIA & HIGH-YIELD FOCUS\n" +
                 "%s\n" +
-                "Students are strongly advised to practice deriving the formal mathematical proof and memorizing the primary edge cases where base assumptions break down under production stress.",
+                "Students are strongly advised to practice formal proofs and memorize the primary edge cases where base assumptions break down under university exam marking schemes.",
                 effectiveTitle, effectiveSubject,
                 section1Text, effectiveSubject, effectiveTitle,
                 section2Text,
@@ -444,36 +550,19 @@ public class GeminiAiService {
                 new SummaryDtos.KeyConceptDto("Phase-by-Phase Lifecycle Execution", sentences.size() > 1 ? sentences.get(1) : "Deterministic state progression across execution stages."),
                 new SummaryDtos.KeyConceptDto("Formal Invariance Proofs", sentences.size() > 2 ? sentences.get(2) : "Mathematical induction proving invariant maintenance."),
                 new SummaryDtos.KeyConceptDto("Asymptotic Derivation & Complexity", sentences.size() > 3 ? sentences.get(3) : "Space-time performance profiling under worst-case inputs."),
-                new SummaryDtos.KeyConceptDto("Memory Hierarchy & Buffer Management", sentences.size() > 4 ? sentences.get(4) : "Cache locality and buffer pool eviction strategies."),
-                new SummaryDtos.KeyConceptDto("Concurrency, Locks & Isolation", sentences.size() > 5 ? sentences.get(5) : "Mutual exclusion mechanisms and deadlock avoidance."),
+                new SummaryDtos.KeyConceptDto("Memory Hierarchy & Buffer Management", sentences.size() > 4 ? sentences.get(4) : "Storage organization and eviction strategies."),
+                new SummaryDtos.KeyConceptDto("Concurrency, Locks & Isolation", sentences.size() > 5 ? sentences.get(5) : "Mutual exclusion mechanisms and integrity preservation."),
                 new SummaryDtos.KeyConceptDto("Edge Case & Failure Recovery", sentences.size() > 6 ? sentences.get(6) : "Fault-tolerance, checkpointing, and graceful degradation."),
-                new SummaryDtos.KeyConceptDto("Production Case Studies & Trade-offs", sentences.size() > 7 ? sentences.get(7) : "Real-world industrial case studies contrasting lab benchmarks with live production.")
-        );
-
-        List<SummaryDtos.DefinitionItemDto> definitions = List.of(
-                new SummaryDtos.DefinitionItemDto(effectiveTitle + " Specification", "The formal standardized specification governing state progression and computational determinism in " + effectiveSubject + "."),
-                new SummaryDtos.DefinitionItemDto("Loop Invariant", "A formal mathematical property guaranteed true prior to loop entry, preserved across iterations, and proving correctness upon termination."),
-                new SummaryDtos.DefinitionItemDto("Amortized Time Complexity", "The average cost per operation over a worst-case sequence of operations, proving efficiency despite occasional high-cost operations."),
-                new SummaryDtos.DefinitionItemDto("Critical Section", "A code segment that accesses shared mutable resources and must not be concurrently executed by multiple threads."),
-                new SummaryDtos.DefinitionItemDto("Deadlock Necessary Conditions", "The 4 Coffman conditions: Mutual Exclusion, Hold and Wait, No Preemption, and Circular Wait."),
-                new SummaryDtos.DefinitionItemDto("Idempotency", "The property of an operation whereby applying it multiple consecutive times produces the identical outcome as applying it once.")
-        );
-
-        List<SummaryDtos.FormulaOrTermDto> formulas = List.of(
-                new SummaryDtos.FormulaOrTermDto("Master Theorem Recurrence", "T(n) = a*T(n/b) + Θ(n^k * log^p(n))", "Asymptotic analysis tool for divide-and-conquer recurrences."),
-                new SummaryDtos.FormulaOrTermDto("Worst-Case Asymptotic Bound", "O(g(n)) = { f(n): ∃ c>0, n0>0 s.t. 0 ≤ f(n) ≤ c*g(n) ∀ n ≥ n0 }", "Formal mathematical definition of Big-O notation establishing the upper bounding asymptote."),
-                new SummaryDtos.FormulaOrTermDto("Amdahl's Law for Speedup", "S_latency = 1 / ((1 - p) + (p / s))", "Theoretical speedup limit in latency of the execution of a task at fixed workload that can be expected of a system whose resources are improved."),
-                new SummaryDtos.FormulaOrTermDto("Space Allocation Complexity", "S(n) = Θ(n) + O(depth)", "Total heap and call-stack space overhead incurred throughout the operational lifecycle.")
+                new SummaryDtos.KeyConceptDto("Production Case Studies & Trade-offs", sentences.size() > 7 ? sentences.get(7) : "Real-world engineering case studies contrasting theoretical bounds with production.")
         );
 
         List<String> takeaways = List.of(
-                "High-Value 15-Mark Question: 'Derive the mathematical proof of correctness for " + effectiveTitle + ", provide full algorithmic pseudocode, and analyze best/worst-case space-time bounds.'",
-                "Viva Defense Question 1: 'Explain the exact deadlock prevention technique used to enforce lock hierarchies in " + effectiveSubject + ".'",
-                "Viva Defense Question 2: 'Why does the Master Theorem apply here and what happens if the branching factor increases?'",
-                "Numerical Calculation: Practice calculating Amdahl's speedup given a 70% parallelizable workload across 8 processing cores.",
-                "Critical Diagram: Draw the complete state transition diagram showing all 5 lifecycle states and transition triggers.",
+                "High-Value 15-Mark Question: 'Derive the formal mathematical proof for " + effectiveTitle + ", provide full algorithmic pseudocode, and analyze best/worst-case space-time bounds.'",
+                "Viva Defense Question 1: 'Explain the exact operational rule used to enforce consistency in " + effectiveSubject + ".'",
+                "Viva Defense Question 2: 'Why do naive implementations fail and what boundary conditions must be checked?'",
+                "Critical Diagram: Draw the complete architectural block diagram showing all stages and state transitions.",
                 "Trap Alert: Do not confuse average-case performance with worst-case guarantees when answering university exam questions.",
-                "Edge Case Focus: Review the scenario where the input buffer size exceeds available cache capacity."
+                "Edge Case Focus: Review the scenario where input parameters violate normal form assumptions."
         );
 
         return SummaryDtos.SummaryResponse.builder()
@@ -483,43 +572,124 @@ public class GeminiAiService {
                 .importantDefinitions(definitions)
                 .formulasAndTerms(formulas)
                 .examTakeaways(takeaways)
-                .quickRevision("Master Revision Cramming Card:\n• CORE PRINCIPLE: " + effectiveTitle + " optimizes " + effectiveSubject + " execution through invariant-guaranteed state transitions.\n• PROOF: Base step (n=1) holds trivially; inductive hypothesis holds across recursive subdivisions.\n• DERIVATIONS: T(n) = 2T(n/2) + O(n) => T(n) = Θ(n log n). Space = O(n) auxiliary.\n• 3 EXAM DIAGRAMS: (1) Architecture Block Diagram, (2) State Transition Diagram, (3) Execution Timeline.")
+                .quickRevision("Master Revision Cramming Card:\n• CORE PRINCIPLE: " + effectiveTitle + " optimizes " + effectiveSubject + " execution through invariant-guaranteed state transitions.\n• KEY DEFINITION: " + definitions.get(0).term() + " = " + definitions.get(0).definition() + ".\n• OPERATIONAL LAW: Adhere to verified schema integrity rules before attempting numericals.")
                 .modelUsed("academic-content-synthesizer")
                 .build();
     }
 
-    private List<RawQuizQuestion> generateLocalFallbackQuiz(String title, String subject, QuizDifficulty difficulty, int count) {
+    private List<RawQuizQuestion> generateLocalFallbackQuiz(String title, String subject, String noteContent, QuizDifficulty difficulty, int count) {
         List<RawQuizQuestion> list = new ArrayList<>();
         String effectiveSubject = StringUtils.hasText(subject) ? subject : "Computer Science";
         String effectiveTitle = StringUtils.hasText(title) ? title : "Core Curriculum Study Unit";
 
-        String[] topics = {
-                "Theoretical Foundation & Invariants",
-                "Procedural Execution & Lifecycle",
-                "Asymptotic Complexity & Bounds",
-                "Memory & Storage Hierarchy",
-                "Concurrency & Synchronization",
-                "Failure Recovery & Atomicity",
-                "System Trade-offs & Optimization",
-                "Exam Edge Cases & Traps"
-        };
+        GroundedData data = extractGroundedData(noteContent, effectiveTitle, effectiveSubject);
+        List<ExtractedDefinition> defs = data.definitions();
+        List<String> rules = data.rules();
+        List<ExtractedFormula> formulas = data.formulas();
 
-        for (int i = 1; i <= count; i++) {
-            String topic = topics[(i - 1) % topics.length];
+        int safeCount = Math.max(1, Math.min(count, 15));
+
+        for (int i = 0; i < safeCount; i++) {
+            int qNum = i + 1;
+            int targetCorrectIndex = i % 4; // Rotates across 0 (A), 1 (B), 2 (C), 3 (D)
+            int templateType = i % 5;
+
+            String questionText;
+            String correctAnswer;
+            List<String> distractors = new ArrayList<>();
+            String explanation;
+            String topicTag = effectiveSubject;
+
+            if (templateType == 0 && !defs.isEmpty()) {
+                ExtractedDefinition def = defs.get(i % defs.size());
+                questionText = String.format("In %s, what is the formal definition of \"%s\"?", effectiveSubject, def.term());
+                correctAnswer = def.definition();
+                for (int d = 1; d <= 3; d++) {
+                    if (defs.size() > d) {
+                        distractors.add(defs.get((i + d) % defs.size()).definition());
+                    } else {
+                        distractors.add("An unconstrained relational property permitting arbitrary redundant values " + d);
+                    }
+                }
+                explanation = String.format("Per the lecture notes, \"%s\" is defined as: %s.", def.term(), def.definition());
+                topicTag = def.term();
+            } else if (templateType == 1 && (!formulas.isEmpty() || !rules.isEmpty())) {
+                if (!formulas.isEmpty()) {
+                    ExtractedFormula form = formulas.get(i % formulas.size());
+                    questionText = String.format("According to the notes on \"%s\", what does the notation or rule \"%s\" establish?", effectiveTitle, form.formula());
+                    correctAnswer = form.explanation();
+                    distractors.addAll(List.of(
+                            "An unbounded heap allocation protocol without type invariance",
+                            "A transient buffer mechanism that discards relational dependencies",
+                            "A hardware-level interrupt mechanism that halts CPU execution cycles"
+                    ));
+                    explanation = String.format("The notation \"%s\" establishes: %s.", form.formula(), form.explanation());
+                    topicTag = form.name();
+                } else {
+                    String rule = rules.get(i % rules.size());
+                    questionText = String.format("Which of the following statements regarding \"%s\" is accurate?", effectiveTitle);
+                    correctAnswer = rule;
+                    distractors.addAll(List.of(
+                            "The dependent attribute uniquely determines the determinant under all conditions",
+                            "Dependencies are ignored during relational normalization to maximize speed",
+                            "Attributes may contain arbitrarily nested multi-valued composite relations"
+                    ));
+                    explanation = String.format("The lecture notes explicitly state: \"%s\".", rule);
+                    topicTag = "Operational Principles";
+                }
+            } else if (templateType == 2 && defs.size() > 1) {
+                ExtractedDefinition termA = defs.get((i * 2) % defs.size());
+                ExtractedDefinition termB = defs.get((i * 2 + 1) % defs.size());
+                questionText = String.format("Which criterion distinguishes \"%s\" from \"%s\"?", termA.term(), termB.term());
+                correctAnswer = String.format("\"%s\" requires that %s, whereas \"%s\" requires that %s.", termA.term(), termA.definition(), termB.term(), termB.definition());
+                distractors.addAll(List.of(
+                        String.format("\"%s\" permits arbitrary null keys while \"%s\" mandates physical disk partitioning", termA.term(), termB.term()),
+                        String.format("\"%s\" applies solely to hardware caches while \"%s\" applies to compiler parsing", termA.term(), termB.term()),
+                        "Both concepts are identical and can be used interchangeably without constraint"
+                ));
+                explanation = String.format("\"%s\" is defined as (%s) which contrasts directly with \"%s\" (%s).", termA.term(), termA.definition(), termB.term(), termB.definition());
+                topicTag = "Classifications";
+            } else if (templateType == 3 && !rules.isEmpty()) {
+                String rule = rules.get(i % rules.size());
+                questionText = String.format("What key operational constraint does the lecture notes identify regarding %s?", effectiveTitle);
+                correctAnswer = rule;
+                distractors.addAll(List.of(
+                        "Data redundancy is intentionally maximized to eliminate query joins",
+                        "State persistence is delayed indefinitely until process termination",
+                        "Relations are left unnormalized to simplify indexing data structures"
+                ));
+                explanation = String.format("Correct. The notes identify: \"%s\".", rule);
+                topicTag = "Data Constraints";
+            } else {
+                ExtractedDefinition def = !defs.isEmpty() ? defs.get((i + 1) % defs.size()) : new ExtractedDefinition(effectiveTitle, "core curriculum principles");
+                questionText = String.format("Under %s examination criteria, why is understanding \"%s\" essential in %s?", difficulty, def.term(), effectiveSubject);
+                correctAnswer = String.format("It provides the foundational basis to %s and ensure schema correctness", def.definition().toLowerCase());
+                distractors.addAll(List.of(
+                        "It eliminates the need for query compilers and disk access controllers",
+                        "It converts all relational schemas into unformatted binary flat files",
+                        "It allows applications to bypass transactional consistency checks entirely"
+                ));
+                explanation = String.format("Understanding \"%s\" is crucial because it ensures correctness per the lecture curriculum.", def.term());
+                topicTag = def.term();
+            }
+
+            // Assemble 4 distinct options with correctAnswer placed at targetCorrectIndex
+            List<String> options = new ArrayList<>(Collections.nCopies(4, ""));
+            options.set(targetCorrectIndex, correctAnswer);
+            int distIdx = 0;
+            for (int opt = 0; opt < 4; opt++) {
+                if (opt != targetCorrectIndex) {
+                    options.set(opt, distIdx < distractors.size() ? distractors.get(distIdx++) : "Alternative condition " + (distIdx + 1));
+                }
+            }
+
             list.add(new RawQuizQuestion(
-                    i,
-                    String.format("Under %s criteria in %s, what is the primary operational guarantee of %s regarding %s?",
-                            difficulty, effectiveSubject, effectiveTitle, topic),
-                    List.of(
-                            "Deterministic state progression upholding formal invariance and optimal asymptotic bounds",
-                            "Unbounded quadratic memory footprint with non-deterministic execution ordering",
-                            "Total elimination of underlying hardware constraints without compilation type-safety",
-                            "Synchronous single-threaded blocking execution without invariant state validation"
-                    ),
-                    0,
-                    String.format("Option A represents the verified academic standard established in the %s syllabus for %s.",
-                            effectiveSubject, effectiveTitle),
-                    topic
+                    qNum,
+                    questionText,
+                    options,
+                    targetCorrectIndex,
+                    explanation,
+                    topicTag
             ));
         }
         return list;

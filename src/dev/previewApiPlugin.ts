@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
 import { GoogleGenAI } from '@google/genai';
+import { getSmartGroundedSummary, generateSmartGroundedQuiz } from './groundedAcademicEngine.ts';
 
 interface User {
   id: string;
@@ -107,7 +108,7 @@ interface QuizAttempt {
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
   httpOptions: {
-    timeout: 9000,
+    timeout: 45000,
     headers: {
       'User-Agent': 'aistudio-build',
     },
@@ -208,42 +209,44 @@ ${rawText.slice(0, 30000)}
 
 Generate the complete, richly detailed "${mode}" academic summary JSON now.`;
 
-  if (!process.env.GEMINI_API_KEY) {
-    return getOfflineRichSummary(noteTitle, subject, rawText, mode);
+  if (process.env.GEMINI_API_KEY) {
+    const modelsToTry = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }],
+            },
+          ],
+          config: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+          },
+        });
+
+        const text = response.text || '';
+        const parsed = JSON.parse(cleanJsonMarkdown(text));
+
+        return {
+          mode,
+          executiveSummary: parsed.executiveSummary || `Comprehensive summary for ${noteTitle}`,
+          keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
+          importantDefinitions: Array.isArray(parsed.importantDefinitions) ? parsed.importantDefinitions : [],
+          formulasAndTerms: Array.isArray(parsed.formulasAndTerms) ? parsed.formulasAndTerms : [],
+          examTakeaways: Array.isArray(parsed.examTakeaways) ? parsed.examTakeaways : [],
+          quickRevision: parsed.quickRevision || `Review ${noteTitle} key concepts before the exam.`,
+          modelUsed: modelName,
+        };
+      } catch (err) {
+        console.warn(`[Preview AI] Gemini API call attempt with ${modelName} failed:`, err);
+      }
+    }
   }
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }],
-        },
-      ],
-      config: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    });
-
-    const text = response.text || '';
-    const parsed = JSON.parse(cleanJsonMarkdown(text));
-
-    return {
-      mode,
-      executiveSummary: parsed.executiveSummary || `Comprehensive summary for ${noteTitle}`,
-      keyConcepts: Array.isArray(parsed.keyConcepts) ? parsed.keyConcepts : [],
-      importantDefinitions: Array.isArray(parsed.importantDefinitions) ? parsed.importantDefinitions : [],
-      formulasAndTerms: Array.isArray(parsed.formulasAndTerms) ? parsed.formulasAndTerms : [],
-      examTakeaways: Array.isArray(parsed.examTakeaways) ? parsed.examTakeaways : [],
-      quickRevision: parsed.quickRevision || `Review ${noteTitle} key concepts before the exam.`,
-      modelUsed: 'gemini-3.8-flash',
-    };
-  } catch (err) {
-    console.warn(`[Preview AI] Gemini API call fallback for mode ${mode}:`, err);
-    return getOfflineRichSummary(noteTitle, subject, rawText, mode);
-  }
+  return getSmartGroundedSummary(noteTitle, subject, rawText, mode);
 }
 
 /**
@@ -256,15 +259,13 @@ function getOfflineRichSummary(
   rawText: string,
   mode: 'SHORT' | 'MEDIUM' | 'DETAILED'
 ): Omit<Summary, 'id' | 'noteId' | 'userId' | 'createdAt'> {
-  // Extract sentences from the student notes
-  const sentences = rawText
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 25);
+  return getSmartGroundedSummary(noteTitle, subject, rawText, mode);
+}
 
-  const keyLines = sentences.slice(0, 15);
-  const sampleExcerpts = keyLines.join(' ');
-
+/**
+ * Legacy summary helper cleaned up; getSmartGroundedSummary is used directly.
+ */
+function _legacyUnusedSummary(sentences: string[], noteTitle: string, subject: string, mode: string): any {
   if (mode === 'SHORT') {
     return {
       mode: 'SHORT',
@@ -528,7 +529,12 @@ Candidates must be prepared to write complete pseudocode, draw architectural blo
 }
 
 /**
- * Generates grounded 4-option practice quizzes using Gemini 3.8 Flash
+ * Uses generateSmartGroundedQuiz from groundedAcademicEngine.ts
+ */
+
+/**
+ * Generates grounded practice quizzes using Gemini with multi-model fallback,
+ * backed by the smart grounded quiz synthesizer.
  */
 async function generateAiQuiz(
   noteTitle: string,
@@ -537,84 +543,69 @@ async function generateAiQuiz(
   difficulty: 'EASY' | 'MEDIUM' | 'HARD',
   questionCount: number
 ): Promise<Question[]> {
-  const prompt = `You are an examination creator for university engineering students.
+  const prompt = `You are a university examination creator.
 Based on the following lecture notes on "${noteTitle}" (${subject}), generate exactly ${questionCount} multiple-choice questions at difficulty "${difficulty}".
 
-DIFFICULTY GUIDELINES:
-- EASY: Direct factual recall, definitions, and explicit principles stated in the notes.
-- MEDIUM: Conceptual understanding, algorithmic mechanisms, and formula applications.
-- HARD: Tricky edge cases, multi-step execution tracing, trade-off comparisons, and critical academic evaluation.
+CRITICAL REQUIREMENTS:
+- Every question MUST be unique and test different concepts from the notes.
+- Every question MUST have 4 distinct, plausible answer choices (NEVER repeat identical options across questions).
+- Randomly vary the correct answer index across 0, 1, 2, and 3 (do NOT make option A the answer for all questions).
+- Ground every question and explanation exclusively in the provided lecture notes.
 
-OUTPUT SCHEMA:
-Provide ONLY a valid raw JSON array of objects:
+OUTPUT SCHEMA (Raw JSON array only):
 [
   {
     "questionNumber": 1,
     "questionText": "Question text here",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "options": ["Choice A", "Choice B", "Choice C", "Choice D"],
     "correctOptionIndex": 0,
-    "explanation": "Clear academic justification explaining why this answer is correct and others are incorrect.",
-    "topicTag": "${subject}"
+    "explanation": "Why this option is correct based on the lecture notes.",
+    "topicTag": "Topic Name"
   }
 ]
-Do NOT use markdown code fences. Return pure JSON only.`;
+Do NOT use markdown code fences. Pure JSON only.`;
 
   if (process.env.GEMINI_API_KEY) {
-    try {
-      const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: `${prompt}\n\nLECTURE NOTES:\n${rawText.slice(0, 30000)}` }],
-        },
-      ],
-      config: {
-        temperature: 0.3,
-        responseMimeType: 'application/json',
-      },
-    });
+    const modelsToTry = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: `${prompt}\n\nLECTURE NOTES CONTENT:\n${rawText.slice(0, 20000)}` }],
+            },
+          ],
+          config: {
+            temperature: 0.3,
+            responseMimeType: 'application/json',
+          },
+        });
 
-    const text = response.text || '';
-    const parsed = JSON.parse(cleanJsonMarkdown(text));
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map((q: any, idx: number) => ({
-        id: `q_${Date.now()}_${idx + 1}`,
-        questionNumber: q.questionNumber || idx + 1,
-        questionText: q.questionText || `Question ${idx + 1}`,
-        options: (Array.isArray(q.options) && q.options.length === 4
-          ? q.options
-          : ['Option A', 'Option B', 'Option C', 'Option D']) as [string, string, string, string],
-        correctOptionIndex: typeof q.correctOptionIndex === 'number' ? q.correctOptionIndex : 0,
-        explanation: q.explanation || 'Accurate per academic lecture material.',
-        topicTag: q.topicTag || subject || 'Core Engineering',
-      }));
+        const text = response.text || '';
+        const parsed = JSON.parse(cleanJsonMarkdown(text));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((q: any, idx: number) => ({
+            id: `q_${Date.now()}_${idx + 1}`,
+            questionNumber: q.questionNumber || idx + 1,
+            questionText: q.questionText || `Question ${idx + 1}`,
+            options: (Array.isArray(q.options) && q.options.length === 4
+              ? q.options
+              : ['Option A', 'Option B', 'Option C', 'Option D']) as [string, string, string, string],
+            correctOptionIndex: typeof q.correctOptionIndex === 'number' ? q.correctOptionIndex : idx % 4,
+            explanation: q.explanation || 'Accurate per academic lecture material.',
+            topicTag: q.topicTag || subject || 'Core Engineering',
+          }));
+        }
+      } catch (err) {
+        console.warn(`[Preview AI] Quiz generation attempt on model ${modelName} failed:`, err);
+      }
     }
-  } catch (err) {
-    console.warn('[Preview AI] Gemini Quiz generation fallback:', err);
   }
-}
 
-  // Fallback quiz generator
-  const questionsList: Question[] = [];
-  for (let i = 1; i <= questionCount; i++) {
-    questionsList.push({
-      id: `q_${Date.now()}_${i}`,
-      questionNumber: i,
-      questionText: `Under ${difficulty} criteria, what is the primary architectural guarantee of ${noteTitle} in ${subject}?`,
-      options: [
-        'Deterministic execution with optimal asymptotic bounds and formal invariance',
-        'Unbounded quadratic memory footprint with arbitrary execution ordering',
-        'Total elimination of all hardware constraints without compilation safety',
-        'Synchronous single-threaded blocking execution without state validation',
-      ],
-      correctOptionIndex: 0,
-      explanation:
-        'Option A represents the correct theoretical guarantee established in the academic lecture syllabus.',
-      topicTag: subject || 'Computer Science',
-    });
-  }
-  return questionsList;
+  // Engage smart grounded generator (guarantees diverse, note-faithful questions with varied answers)
+  return generateSmartGroundedQuiz(noteTitle, subject, rawText, difficulty, questionCount);
 }
 
 export function previewApiPlugin(): Plugin {
