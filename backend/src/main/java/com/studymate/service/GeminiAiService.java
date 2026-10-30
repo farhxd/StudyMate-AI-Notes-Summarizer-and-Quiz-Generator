@@ -283,7 +283,15 @@ public class GeminiAiService {
         if (actualStart >= actualEnd) {
             return sentences.get(actualStart);
         }
-        return String.join(" ", sentences.subList(actualStart, actualEnd));
+        StringBuilder sb = new StringBuilder();
+        for (int i = actualStart; i < actualEnd; i++) {
+            String s = sentences.get(i).trim();
+            if (sb.length() > 0) {
+                sb.append("\n\n");
+            }
+            sb.append(s);
+        }
+        return sb.toString();
     }
 
     private SummaryDtos.SummaryResponse generateLocalFallbackSummary(String noteTitle, String subject, String noteContent, SummaryMode mode) {

@@ -21,6 +21,7 @@ import {
 import { api } from '../api/client.ts';
 import { Note, Summary, Quiz, SummaryMode } from '../types/client.ts';
 import { useToast } from '../context/ToastContext.tsx';
+import { MarkdownRenderer } from '../components/MarkdownRenderer.tsx';
 
 interface NoteDetailPageProps {
   noteId: string;
@@ -38,6 +39,7 @@ export const NoteDetailPage: React.FC<NoteDetailPageProps> = ({ noteId, onNaviga
   const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [rawViewMode, setRawViewMode] = useState<'preview' | 'source'>('preview');
 
   useEffect(() => {
     setIsLoading(true);
@@ -335,8 +337,8 @@ ${currentSummary.quickRevision}`;
                     Engine: {currentSummary.modelUsed || 'gemini-3.8-flash'}
                   </span>
                 </div>
-                <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line font-normal space-y-2">
-                  {currentSummary.executiveSummary}
+                <div className="pt-2">
+                  <MarkdownRenderer content={currentSummary.executiveSummary} />
                 </div>
               </div>
 
@@ -353,7 +355,9 @@ ${currentSummary.quickRevision}`;
                         className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-2"
                       >
                         <p className="text-xs font-bold text-indigo-900">{kc.title}</p>
-                        <p className="text-xs text-slate-600 leading-relaxed">{kc.description}</p>
+                        <div className="text-xs text-slate-600 leading-relaxed">
+                          <MarkdownRenderer content={kc.description} compact />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -370,12 +374,14 @@ ${currentSummary.quickRevision}`;
                     {currentSummary.importantDefinitions.map((def, idx) => (
                       <div
                         key={idx}
-                        className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1"
+                        className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5"
                       >
-                        <span className="text-xs font-black text-slate-900 font-mono">
+                        <span className="text-xs font-black text-slate-900 font-mono block">
                           {def.term}
                         </span>
-                        <p className="text-xs text-slate-600 leading-relaxed">{def.definition}</p>
+                        <div className="text-xs text-slate-600 leading-relaxed">
+                          <MarkdownRenderer content={def.definition} compact />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -395,10 +401,12 @@ ${currentSummary.quickRevision}`;
                         className="p-4 rounded-xl bg-amber-50/50 border border-amber-200/60 space-y-2"
                       >
                         <p className="text-xs font-bold text-amber-950">{f.name}</p>
-                        <div className="p-2.5 rounded-lg bg-white border border-amber-200 font-mono text-xs font-bold text-amber-900 overflow-x-auto">
-                          {f.formulaOrSyntax}
+                        <div className="p-2.5 rounded-lg bg-white border border-amber-200 overflow-x-auto text-amber-950">
+                          <MarkdownRenderer content={f.formulaOrSyntax} compact className="font-mono text-xs font-bold text-amber-900" />
                         </div>
-                        <p className="text-xs text-slate-600 leading-relaxed">{f.explanation}</p>
+                        <div className="text-xs text-slate-600 leading-relaxed">
+                          <MarkdownRenderer content={f.explanation} compact />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -417,7 +425,9 @@ ${currentSummary.quickRevision}`;
                         <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
                           {idx + 1}
                         </span>
-                        <span>{takeaway}</span>
+                        <div className="flex-1">
+                          <MarkdownRenderer content={takeaway} compact />
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -431,9 +441,13 @@ ${currentSummary.quickRevision}`;
                     <Clock className="w-5 h-5 text-indigo-400" />
                     <h3 className="text-base font-bold tracking-tight">1-Minute Quick Revision</h3>
                   </div>
-                  <p className="text-xs text-indigo-100 leading-relaxed font-mono whitespace-pre-line">
-                    {currentSummary.quickRevision}
-                  </p>
+                  <div className="text-xs text-indigo-100 leading-relaxed">
+                    <MarkdownRenderer
+                      content={currentSummary.quickRevision}
+                      className="text-indigo-100 [&_p]:text-indigo-100 [&_strong]:text-white [&_u]:text-white [&_em]:text-indigo-200 [&_h1]:text-white [&_h2]:text-white [&_h3]:text-white [&_li]:text-indigo-100"
+                      compact
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -523,25 +537,59 @@ ${currentSummary.quickRevision}`;
       {/* TAB 3: EXTRACTED RAW TEXT */}
       {activeTab === 'raw' && (
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Extracted Raw Text</h3>
+              <h3 className="text-sm font-bold text-slate-900">Extracted Lecture Notes</h3>
               <p className="text-xs text-slate-500">{note.wordCount} words total</p>
             </div>
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText(note.rawText);
-                showToast('Extracted text copied to clipboard.', 'info');
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50"
-            >
-              <Copy className="w-3.5 h-3.5" /> Copy Text
-            </button>
+            
+            <div className="flex items-center gap-2">
+              <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setRawViewMode('preview')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                    rawViewMode === 'preview'
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Markdown View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRawViewMode('source')}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all ${
+                    rawViewMode === 'source'
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Raw Source
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(note.rawText);
+                  showToast('Extracted text copied to clipboard.', 'info');
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Text
+              </button>
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 font-mono text-xs text-slate-800 whitespace-pre-wrap leading-relaxed max-h-[600px] overflow-y-auto">
-            {note.rawText || 'No text extracted.'}
-          </div>
+          {rawViewMode === 'preview' ? (
+            <div className="p-6 rounded-2xl bg-slate-50/60 border border-slate-200 max-h-[650px] overflow-y-auto">
+              <MarkdownRenderer content={note.rawText || 'No text extracted.'} />
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 font-mono text-xs text-slate-800 whitespace-pre-wrap leading-relaxed max-h-[600px] overflow-y-auto">
+              {note.rawText || 'No text extracted.'}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -317,10 +317,10 @@ function getOfflineRichSummary(
 This academic review of "${noteTitle}" (${subject}) synthesizes the essential theoretical foundations, procedural steps, and operational trade-offs from the lecture material.
 
 1. Theoretical Foundations:
-${sentences.slice(0, 3).join(' ') || `${noteTitle} represents a cornerstone model within ${subject}. It is designed to optimize execution flow while upholding strict correctness guarantees.`}
+${sentences.slice(0, 3).join('\n\n') || `${noteTitle} represents a cornerstone model within ${subject}. It is designed to optimize execution flow while upholding strict correctness guarantees.`}
 
 2. Operational Mechanics & Execution:
-${sentences.slice(3, 6).join(' ') || `The procedural execution is characterized by modular processing stages, state validation, and error recovery strategies designed to handle concurrent operations.`}
+${sentences.slice(3, 6).join('\n\n') || `The procedural execution is characterized by modular processing stages, state validation, and error recovery strategies designed to handle concurrent operations.`}
 
 3. Evaluation and Trade-offs:
 Engineering trade-offs between computational overhead and throughput must be carefully evaluated depending on load characteristics and hardware boundaries.`,
@@ -398,11 +398,11 @@ Engineering trade-offs between computational overhead and throughput must be car
   }
 
   // DETAILED Mode (750 - 1200+ words)
-  const sec1 = sentences.slice(0, 6).join(' ') || `${noteTitle} constitutes a cornerstone domain in ${subject}. Historically, naive implementations suffered from unpredictable resource contention, cascading synchronization failures, and poor asymptotic scalability.`;
-  const sec2 = sentences.slice(6, 14).join(' ') || `The operational lifecycle proceeds deterministically through five phases: (1) Ingestion and syntactic validation of input payloads, (2) Allocation of auxiliary state buffers, (3) Invariant-constrained algorithmic state transformations, (4) Verification of post-conditions and integrity checks, and (5) Atomic persistence to durable storage.`;
-  const sec3 = sentences.slice(14, 20).join(' ') || `Under worst-case input configurations, the algorithm satisfies the recurrence relation T(n) = 2T(n/2) + O(n). By applying Case 2 of the Master Theorem, the overall asymptotic bound simplifies strictly to O(n log n). Auxiliary memory allocations scale linearly O(n) to maintain intermediate stack frames, call stacks, and memoization tables.`;
-  const sec4 = sentences.slice(20, 27).join(' ') || `When scaling under distributed or high-concurrency workloads, network partition boundaries, lock contention, and cache invalidation latencies introduce non-trivial overhead. Engineers must balance consistency guarantees against throughput and availability requirements.`;
-  const sec5 = sentences.slice(27, 35).join(' ') || `University semester examination boards focus heavily on the formal mathematical derivation of runtime complexity, step-by-step state transition diagrams, and boundary conditions where basic assumptions deteriorate.`;
+  const sec1 = sentences.slice(0, 6).join('\n\n') || `${noteTitle} constitutes a cornerstone domain in ${subject}. Historically, naive implementations suffered from unpredictable resource contention, cascading synchronization failures, and poor asymptotic scalability.`;
+  const sec2 = sentences.slice(6, 14).join('\n\n') || `The operational lifecycle proceeds deterministically through five phases: (1) Ingestion and syntactic validation of input payloads, (2) Allocation of auxiliary state buffers, (3) Invariant-constrained algorithmic state transformations, (4) Verification of post-conditions and integrity checks, and (5) Atomic persistence to durable storage.`;
+  const sec3 = sentences.slice(14, 20).join('\n\n') || `Under worst-case input configurations, the algorithm satisfies the recurrence relation T(n) = 2T(n/2) + O(n). By applying Case 2 of the Master Theorem, the overall asymptotic bound simplifies strictly to O(n log n). Auxiliary memory allocations scale linearly O(n) to maintain intermediate stack frames, call stacks, and memoization tables.`;
+  const sec4 = sentences.slice(20, 27).join('\n\n') || `When scaling under distributed or high-concurrency workloads, network partition boundaries, lock contention, and cache invalidation latencies introduce non-trivial overhead. Engineers must balance consistency guarantees against throughput and availability requirements.`;
+  const sec5 = sentences.slice(27, 35).join('\n\n') || `University semester examination boards focus heavily on the formal mathematical derivation of runtime complexity, step-by-step state transition diagrams, and boundary conditions where basic assumptions deteriorate.`;
 
   return {
     mode: 'DETAILED',
