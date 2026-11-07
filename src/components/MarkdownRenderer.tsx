@@ -95,19 +95,34 @@ function formatLatexMath(math: string): string {
  * Pre-process raw text to normalize inline headings, split mid-sentence bullet lists,
  * fix interrupted markdown tables, and replace bare LaTeX symbols.
  */
+/**
+ * Pre-process raw text to normalize inline headings, split mid-sentence bullet lists,
+ * fix interrupted markdown tables, and replace bare LaTeX symbols.
+ */
 function normalizeMarkdownText(raw: string): string {
   if (!raw) return '';
 
   let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
-  // Split headings that got concatenated mid-line (e.g. "...rules. ### Definition")
-  text = text.replace(/([^\n])\s+(#{1,6}\s+)/g, '$1\n\n$2');
+  // Split headings that got concatenated mid-line (e.g. "...rules. ### Definition" or "attribute(s). ### Key Points")
+  text = text.replace(/([^\n])\s+(#{1,6}\s+[^\n]+)/g, '$1\n\n$2\n\n');
 
-  // Split bullet points concatenated after periods, colons or semicolons (e.g. "...determinant. - It represents...")
-  text = text.replace(/([.:;])\s+([*•-]\s+)/g, '$1\n$2');
+  // Split bullet points concatenated mid-line (e.g. "...determines. - It represents... - Functional...")
+  text = text.replace(/([^\n])\s+([*•-]\s+[^\n]+)/g, '$1\n$2');
 
   // Clean up standalone pipe lines that break tables (e.g. a line containing only "|")
   text = text.replace(/\n\s*\|\s*\n/g, '\n');
+
+  // Repair table rows missing a closing pipe when they have cells (e.g. "| **Trivial FD** | ...")
+  const lines = text.split('\n');
+  const fixedLines = lines.map((l) => {
+    const trimmed = l.trim();
+    if (trimmed.startsWith('|') && !trimmed.endsWith('|') && trimmed.split('|').length >= 3) {
+      return trimmed + ' |';
+    }
+    return l;
+  });
+  text = fixedLines.join('\n');
 
   // Replace any bare LaTeX commands outside delimiters (e.g. \rightarrow, \subseteq, \varnothing)
   text = formatLatexMath(text);
@@ -120,10 +135,11 @@ function normalizeMarkdownText(raw: string): string {
  * Handles:
  * - Math: \( ... \), $ ... $, \[ ... \]
  * - Bold + Underline: **__text__** or __**text**__
- * - Bold: **text**
- * - Underline: __text__ or <u>text</u>
  * - Bold + Italic: ***text***
+ * - Bold: **text**
+ * - Underline: <u>text</u>, <ins>text</ins>, __text__
  * - Italic: *text* or _text_
+ * - Highlight: ==text==
  * - Strikethrough: ~~text~~
  * - Inline Code: `text`
  * - Links: [label](url)
@@ -132,15 +148,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
   if (!text) return [];
 
   // Match inline tokens in precedence order
-  // 1. Math block: \(...\) or \[...\] or $...$
-  // 2. Inline code: `...`
-  // 3. Bold + Italic: ***...***
-  // 4. Bold: **...**
-  // 5. Underline: <u>...</u> or __...__
-  // 6. Italic: *...* or _..._
-  // 7. Strikethrough: ~~...~~
-  // 8. Link: [...](...)
-  const regex = /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+\$|`[^`\n]+`|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|<u>[\s\S]*?<\/u>|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|(?<=\s|^)_[^_\n]+_(?=\s|$|[.,;:!?])|\[[^\]]+\]\([^)]+\))/g;
+  const regex = /(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+\$|`[^`\n]+`|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|<u>[\s\S]*?<\/u>|<ins>[\s\S]*?<\/ins>|__[^_\n]+__|==[^=\n]+==|~~[^~\n]+~~|\*[^*\n]+\*|(?<=\s|^)_[^_\n]+_(?=\s|$|[.,;:!?])|\[[^\]]+\]\([^)]+\))/g;
 
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -160,7 +168,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
       nodes.push(
         <span
           key={key}
-          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-indigo-50/80 border border-indigo-200/70 text-indigo-950 font-mono text-[11px] font-semibold tracking-wide shadow-2xs"
+          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-indigo-950 font-mono text-[11px] font-semibold tracking-wide shadow-2xs"
           title="Mathematical Notation"
         >
           {formatLatexMath(mathInner)}
@@ -171,7 +179,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
       nodes.push(
         <div
           key={key}
-          className="my-2 p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-200/80 text-indigo-950 font-mono text-xs font-semibold text-center overflow-x-auto shadow-2xs"
+          className="my-2 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/90 text-indigo-950 font-mono text-xs font-semibold text-center overflow-x-auto shadow-2xs"
         >
           {formatLatexMath(mathInner)}
         </div>
@@ -181,7 +189,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
       nodes.push(
         <span
           key={key}
-          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-indigo-50/80 border border-indigo-200/70 text-indigo-950 font-mono text-[11px] font-semibold tracking-wide shadow-2xs"
+          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-indigo-950 font-mono text-[11px] font-semibold tracking-wide shadow-2xs"
         >
           {formatLatexMath(mathInner)}
         </span>
@@ -199,7 +207,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
     } else if (token.startsWith('***') && token.endsWith('***')) {
       const inner = token.slice(3, -3);
       nodes.push(
-        <strong key={key} className="font-extrabold italic text-slate-900">
+        <strong key={key} className="font-extrabold italic text-slate-900 tracking-tight">
           {renderInlineContent(inner, `${key}-bi`)}
         </strong>
       );
@@ -213,16 +221,30 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
     } else if (token.startsWith('__') && token.endsWith('__')) {
       const inner = token.slice(2, -2);
       nodes.push(
-        <u key={key} className="underline underline-offset-3 decoration-indigo-400 font-semibold text-slate-900">
+        <span key={key} className="font-bold underline underline-offset-3 decoration-indigo-500 text-slate-900">
           {renderInlineContent(inner, `${key}-u`)}
-        </u>
+        </span>
       );
     } else if (token.startsWith('<u>') && token.endsWith('</u>')) {
       const inner = token.slice(3, -4);
       nodes.push(
-        <u key={key} className="underline underline-offset-3 decoration-indigo-400 font-semibold text-slate-900">
+        <u key={key} className="underline underline-offset-3 decoration-indigo-500 font-semibold text-slate-900">
           {renderInlineContent(inner, `${key}-u`)}
         </u>
+      );
+    } else if (token.startsWith('<ins>') && token.endsWith('</ins>')) {
+      const inner = token.slice(5, -6);
+      nodes.push(
+        <ins key={key} className="underline underline-offset-3 decoration-indigo-500 font-semibold text-slate-900">
+          {renderInlineContent(inner, `${key}-ins`)}
+        </ins>
+      );
+    } else if (token.startsWith('==') && token.endsWith('==')) {
+      const inner = token.slice(2, -2);
+      nodes.push(
+        <mark key={key} className="bg-amber-100 px-1 py-0.5 rounded text-amber-900 font-medium">
+          {renderInlineContent(inner, `${key}-mark`)}
+        </mark>
       );
     } else if (token.startsWith('~~') && token.endsWith('~~')) {
       const inner = token.slice(2, -2);
@@ -255,7 +277,7 @@ function renderInlineContent(text: string, keyPrefix = 'inline'): React.ReactNod
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-indigo-600 underline hover:text-indigo-800 transition-colors font-medium"
+          className="text-indigo-600 underline underline-offset-2 hover:text-indigo-800 transition-colors font-medium"
         >
           {label}
         </a>

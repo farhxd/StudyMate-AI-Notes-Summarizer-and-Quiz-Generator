@@ -108,7 +108,7 @@ interface QuizAttempt {
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
   httpOptions: {
-    timeout: 45000,
+    timeout: 8000,
     headers: {
       'User-Agent': 'aistudio-build',
     },
@@ -209,8 +209,11 @@ ${rawText.slice(0, 30000)}
 
 Generate the complete, richly detailed "${mode}" academic summary JSON now.`;
 
-  if (process.env.GEMINI_API_KEY) {
-    const modelsToTry = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const isRealApiKey = apiKey.length > 15 && apiKey !== 'MY_GEMINI_API_KEY' && !apiKey.includes('YOUR_');
+
+  if (isRealApiKey) {
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-flash-latest', 'gemini-3.8-flash'];
     for (const modelName of modelsToTry) {
       try {
         const response = await ai.models.generateContent({
@@ -565,8 +568,11 @@ OUTPUT SCHEMA (Raw JSON array only):
 ]
 Do NOT use markdown code fences. Pure JSON only.`;
 
-  if (process.env.GEMINI_API_KEY) {
-    const modelsToTry = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const isRealApiKey = apiKey.length > 15 && apiKey !== 'MY_GEMINI_API_KEY' && !apiKey.includes('YOUR_');
+
+  if (isRealApiKey) {
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-flash-latest', 'gemini-3.8-flash'];
     for (const modelName of modelsToTry) {
       try {
         const response = await ai.models.generateContent({
@@ -574,11 +580,11 @@ Do NOT use markdown code fences. Pure JSON only.`;
           contents: [
             {
               role: 'user',
-              parts: [{ text: `${prompt}\n\nLECTURE NOTES CONTENT:\n${rawText.slice(0, 20000)}` }],
+              parts: [{ text: `${prompt}\nSession Nonce: ${Date.now()}_${Math.random()}\nGenerate completely FRESH, unique questions.\n\nLECTURE NOTES CONTENT:\n${rawText.slice(0, 20000)}` }],
             },
           ],
           config: {
-            temperature: 0.3,
+            temperature: 0.7,
             responseMimeType: 'application/json',
           },
         });
