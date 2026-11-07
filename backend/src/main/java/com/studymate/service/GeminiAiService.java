@@ -663,7 +663,7 @@ public class GeminiAiService {
         String primaryDef = !defs.isEmpty() ? defs.get(0).definition() : (effectiveTitle + " provides the core architectural model in " + effectiveSubject);
         String primaryTerm = !defs.isEmpty() ? defs.get(0).term() : effectiveTitle;
         String rulesSummary = !rules.isEmpty() ? String.join(" ", rules.subList(0, Math.min(rules.size(), 4))) : "The system strictly maintains operational invariants across all state transitions to prevent anomalous degradation.";
-        String notationText = !formulaDtos.isEmpty() ? formulaDtos.get(0).formulaOrSyntax() : (isMLOrStats ? "P(A|B) = [P(B|A)*P(A)] / P(B)" : "X → Y");
+        String notationText = !formulaDtos.isEmpty() ? formulaDtos.get(0).getFormulaOrSyntax() : (isMLOrStats ? "P(A|B) = [P(B|A)*P(A)] / P(B)" : "X → Y");
 
         // Check if definitions are primarily parameters/variables
         boolean isParamTable = defs.stream().anyMatch(d -> d.term().length() <= 4 || d.term().startsWith("P(") || d.term().contains("_"));
