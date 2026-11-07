@@ -316,12 +316,16 @@ public class GeminiAiService {
 
     private static String cleanLatexAndMarkdown(String s) {
         if (s == null) return "";
-        return s.replace("\\rightarrow", "→")
+        String str = s;
+
+        // Mathematical symbols
+        str = str.replace("\\rightarrow", "→")
                 .replace("\\leftarrow", "←")
                 .replace("\\leftrightarrow", "↔")
                 .replace("\\subseteq", "⊆")
                 .replace("\\nsubseteq", "⊈")
                 .replace("\\subset", "⊂")
+                .replace("\\supset", "⊃")
                 .replace("\\cap", "∩")
                 .replace("\\cup", "∪")
                 .replace("\\varnothing", "∅")
@@ -329,13 +333,180 @@ public class GeminiAiService {
                 .replace("\\times", "×")
                 .replace("\\in", "∈")
                 .replace("\\notin", "∉")
-                .replace("\\(", "")
+                .replace("\\leq", "≤")
+                .replace("\\le", "≤")
+                .replace("\\geq", "≥")
+                .replace("\\ge", "≥")
+                .replace("\\neq", "≠")
+                .replace("\\ne", "≠")
+                .replace("\\approx", "≈")
+                .replace("\\cdot", "·")
+                .replace("\\pm", "±")
+                .replace("\\sum", "∑")
+                .replace("\\prod", "∏")
+                .replace("\\int", "∫");
+
+        // Greek letters
+        str = str.replace("\\alpha", "α")
+                .replace("\\beta", "β")
+                .replace("\\gamma", "γ")
+                .replace("\\Delta", "Δ")
+                .replace("\\delta", "δ")
+                .replace("\\theta", "θ")
+                .replace("\\Theta", "Θ")
+                .replace("\\lambda", "λ")
+                .replace("\\Lambda", "Λ")
+                .replace("\\mu", "μ")
+                .replace("\\sigma", "σ")
+                .replace("\\Sigma", "Σ")
+                .replace("\\omega", "ω")
+                .replace("\\Omega", "Ω")
+                .replace("\\pi", "π")
+                .replace("\\Pi", "Π");
+
+        // Convert \frac{num}{den} to (num / den)
+        str = str.replaceAll("\\\\frac\\{([^}]+)\\}\\{([^}]+)\\}", "($1 / $2)");
+
+        // LaTeX wrapper commands
+        str = str.replaceAll("\\\\(?:text|mathbf|mathit|mathrm|bm)\\{([^}]+)\\}", "$1");
+
+        // Math delimiters: \( ... \), \[ ... \], $$ ... $$, $ ... $
+        str = str.replace("\\(", "")
                 .replace("\\)", "")
-                .replaceAll("#{1,6}\\s*", "")
+                .replace("\\[", "")
+                .replace("\\]", "")
+                .replace("$$", "")
+                .replace("$", "");
+
+        // Remove markdown headers
+        str = str.replaceAll("#{1,6}\\s*", "");
+
+        // Remove markdown emphasis markers
+        str = str.replace("***", "")
                 .replace("**", "")
-                .replace("__", "")
-                .replace("`", "")
-                .trim();
+                .replace("`", "");
+
+        // Clean isolated backslashes in front of identifiers (e.g. \y -> y, \x -> x, \b_0 -> b_0, \P -> P)
+        str = str.replaceAll("\\\\([a-zA-Z0-9_]+)", "$1");
+
+        // Clean any lingering leading/trailing backslashes or quotation slashes
+        str = str.replaceAll("^[\\\\_`*\\s]+", "").replaceAll("[\\\\_`*\\s]+$", "");
+
+        return str.trim();
+    }
+
+    private static boolean isMarkdownTableRow(String line) {
+        if (line == null) return false;
+        String trimmed = line.trim();
+        // Bullet points or headings are never table rows
+        if (trimmed.startsWith("#") || trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) {
+            return false;
+        }
+        if (!trimmed.contains("|") || trimmed.contains("---")) {
+            return false;
+        }
+        // Standard markdown table row: starts with '|' and ends with '|'
+        if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length() > 2) {
+            return true;
+        }
+        // For lines without outer pipes: count pipes outside parentheses and brackets
+        int depth = 0;
+        int unescapedPipes = 0;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c == '(' || c == '[' || c == '{') depth++;
+            else if (c == ')' || c == ']' || c == '}') depth = Math.max(0, depth - 1);
+            else if (c == '|' && depth == 0) {
+                unescapedPipes++;
+            }
+        }
+        return unescapedPipes >= 2 && !trimmed.contains("=");
+    }
+
+    private static List<String> splitTableRow(String line) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '(' || c == '[' || c == '{') depth++;
+            else if (c == ')' || c == ']' || c == '}') depth = Math.max(0, depth - 1);
+
+            if (c == '|' && depth == 0) {
+                String cell = cleanLatexAndMarkdown(current.toString());
+                if (!cell.isEmpty()) {
+                    cells.add(cell);
+                }
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        String last = cleanLatexAndMarkdown(current.toString());
+        if (!last.isEmpty()) {
+            cells.add(last);
+        }
+        return cells;
+    }
+
+    private static String determineContextualRole(String term, String definition, int index) {
+        String lowerTerm = term.toLowerCase();
+        String lowerDef = definition.toLowerCase();
+
+        if (lowerDef.contains("output") || lowerDef.contains("target") || lowerDef.contains("dependent")) {
+            return "Dependent / Target Variable (Model Output)";
+        }
+        if (lowerDef.contains("input") || lowerDef.contains("feature") || lowerDef.contains("independent") || lowerDef.contains("predictor")) {
+            return "Independent Feature / Input Predictor";
+        }
+        if (lowerDef.contains("intercept") || lowerDef.contains("bias") || lowerDef.contains("constant")) {
+            return "Baseline Offset Parameter (Model Intercept)";
+        }
+        if (lowerDef.contains("slope") || lowerDef.contains("coefficient") || lowerDef.contains("weight")) {
+            return "Rate of Change / Model Weight Parameter";
+        }
+        if (lowerDef.contains("prior probability") || (lowerTerm.startsWith("p(") && lowerDef.contains("prior"))) {
+            return "Prior Probability Distribution P(A)";
+        }
+        if (lowerDef.contains("probability of a given b") || lowerTerm.contains("p(a|b)")) {
+            return "Posterior Probability Distribution P(A|B)";
+        }
+        if (lowerDef.contains("probability of b given a") || lowerTerm.contains("p(b|a)")) {
+            return "Likelihood Function P(B|A)";
+        }
+        if (lowerDef.contains("probability")) {
+            return "Statistical Probability Measure";
+        }
+        if (lowerTerm.contains("trivial") || lowerDef.contains("trivial")) {
+            return "Trivial Invariant Condition";
+        }
+        if (lowerTerm.contains("transitive") || lowerDef.contains("transitive")) {
+            return "Transitive Propagation Constraint";
+        }
+        if (lowerTerm.contains("partial") || lowerDef.contains("partial")) {
+            return "Partial Dependency (Key Reducibility)";
+        }
+        if (lowerTerm.contains("full") || lowerDef.contains("full")) {
+            return "Full Deterministic Dependency";
+        }
+        if (lowerDef.contains("invariant") || lowerDef.contains("guarantee")) {
+            return "Fundamental System Invariant";
+        }
+        if (lowerDef.contains("closure") || lowerDef.contains("candidate key")) {
+            return "Key Derivation & Optimization Metric";
+        }
+
+        if (term.length() <= 4 || term.startsWith("P(") || term.contains("_")) {
+            return "Model Parameter / Governing Variable";
+        }
+
+        return switch (index % 5) {
+            case 0 -> "Foundational Syllabus Concept";
+            case 1 -> "Essential Operational Invariant";
+            case 2 -> "Core Analytical Mechanism";
+            case 3 -> "Key Evaluation Metric";
+            default -> "High-Yield Examination Focus";
+        };
     }
 
     private String normalizeRawNoteText(String raw) {
@@ -372,20 +543,17 @@ public class GeminiAiService {
                 continue;
             }
 
-            // Table extraction: | Term | Definition |
-            if (line.contains("|") && !line.contains("---")) {
-                String[] parts = line.split("\\|");
-                List<String> validParts = new ArrayList<>();
-                for (String p : parts) {
-                    String cleanP = cleanLatexAndMarkdown(p);
-                    if (!cleanP.isBlank()) validParts.add(cleanP);
-                }
+            // Table extraction (only genuine markdown table rows, never lines with math P(A|B))
+            if (isMarkdownTableRow(line)) {
+                List<String> validParts = splitTableRow(line);
                 if (validParts.size() >= 2) {
                     String term = validParts.get(0);
                     String def = validParts.get(1);
-                    if (!term.equalsIgnoreCase("type") && !term.equalsIgnoreCase("term") && !def.equalsIgnoreCase("definition")) {
-                        definitions.add(new ExtractedDefinition(term, def));
-                        sentences.add(String.format("%s is defined as: %s.", term, def));
+                    if (!term.equalsIgnoreCase("type") && !term.equalsIgnoreCase("term") && !term.equalsIgnoreCase("parameter") && !def.equalsIgnoreCase("definition")) {
+                        if (definitions.stream().noneMatch(d -> d.term().equalsIgnoreCase(term))) {
+                            definitions.add(new ExtractedDefinition(term, def));
+                            sentences.add(String.format("%s is defined as: %s.", term, def));
+                        }
                         continue;
                     }
                 }
@@ -393,22 +561,39 @@ public class GeminiAiService {
 
             // Bullet points & rules
             if (line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ")) {
-                String ruleText = cleanLatexAndMarkdown(line.substring(2));
-                if (ruleText.length() > 6) {
+                String bulletBody = line.replaceFirst("^[-*•]\\s*", "").trim();
+                String ruleText = cleanLatexAndMarkdown(bulletBody);
+                if (ruleText.length() > 2) {
                     rules.add(ruleText);
                     sentences.add(ruleText);
-                    if (ruleText.contains("=") && ruleText.indexOf("=") < 35) {
+
+                    // Check for definition or parameter mapping: "term = definition"
+                    if (ruleText.contains("=") && ruleText.indexOf("=") < 45) {
                         String[] eq = ruleText.split("=", 2);
-                        definitions.add(new ExtractedDefinition(eq[0].trim(), eq[1].trim()));
+                        String term = cleanLatexAndMarkdown(eq[0]);
+                        String def = cleanLatexAndMarkdown(eq[1]);
+
+                        // Distinguish formulas from descriptive definitions
+                        boolean isWordSlash = def.matches(".*[a-zA-Z]{3,}/[a-zA-Z]{3,}.*");
+                        boolean isFormulaExpr = (def.contains("+") || def.contains("*") || def.contains("^") || def.contains("P(") || (def.contains("/") && !isWordSlash)) && !def.toLowerCase().contains("probability") && !def.toLowerCase().contains("intercept");
+                        if (isFormulaExpr && term.length() <= 20) {
+                            formulas.add(new ExtractedFormula(term + " Equation", term + " = " + def, "Analytical formulation established in the lecture notes."));
+                        } else if (!term.isBlank() && !def.isBlank()) {
+                            if (definitions.stream().noneMatch(d -> d.term().equalsIgnoreCase(term))) {
+                                definitions.add(new ExtractedDefinition(term, def));
+                            }
+                        }
                     }
                 }
                 continue;
             }
 
-            // Notation / Formula
-            if (line.contains("Notation:") || line.contains("→") || line.contains("⊆") || line.contains("O(") || line.contains("T(") || line.contains("∩")) {
+            // Standalone formulas / Equations
+            if (line.contains("Notation:") || line.contains("→") || line.contains("⊆") || line.contains("O(") || line.contains("T(") || line.contains("∩") || line.contains("\\frac") || (line.contains("=") && line.contains("P("))) {
                 String formulaSyntax = cleaned.replaceAll("(?i).*Notation:\\s*", "").trim();
-                formulas.add(new ExtractedFormula(title + " Notation", formulaSyntax, "Formal operational relationship established in the lecture notes."));
+                if (formulaSyntax.length() > 3 && formulaSyntax.length() < 120) {
+                    formulas.add(new ExtractedFormula(title + " Notation", formulaSyntax, "Formal operational relationship established in the lecture notes."));
+                }
             }
 
             // Normal prose sentences
@@ -423,7 +608,11 @@ public class GeminiAiService {
                 if (s.toLowerCase().contains(" is a ") || s.toLowerCase().contains(" refers to ") || s.toLowerCase().contains(" is defined as ")) {
                     String[] parts = s.split("(?i)\\s+(is a|is an|refers to|is defined as)\\s+", 2);
                     if (parts.length == 2 && parts[0].length() < 40) {
-                        definitions.add(new ExtractedDefinition(parts[0].trim(), parts[0].trim() + " is " + parts[1].trim()));
+                        String term = cleanLatexAndMarkdown(parts[0]);
+                        String def = term + " is " + cleanLatexAndMarkdown(parts[1]);
+                        if (definitions.stream().noneMatch(d -> d.term().equalsIgnoreCase(term))) {
+                            definitions.add(new ExtractedDefinition(term, def));
+                        }
                     }
                 }
             }
@@ -433,7 +622,7 @@ public class GeminiAiService {
     }
 
     private SummaryDtos.SummaryResponse generateLocalFallbackSummary(String noteTitle, String subject, String noteContent, SummaryMode mode) {
-        String effectiveSubject = StringUtils.hasText(subject) ? subject : "Computer Science and Engineering";
+        String effectiveSubject = StringUtils.hasText(subject) ? subject : "Engineering and Applied Sciences";
         String effectiveTitle = StringUtils.hasText(noteTitle) ? noteTitle : "Curriculum Study Module";
 
         GroundedData data = extractGroundedData(noteContent, effectiveTitle, effectiveSubject);
@@ -441,6 +630,12 @@ public class GeminiAiService {
         List<String> rules = data.rules();
         List<ExtractedFormula> formulas = data.formulas();
         List<String> sentences = data.sentences();
+
+        // Detect subject domain dynamically to prevent hardcoding irrelevant disciplines
+        String fullCorpus = (effectiveSubject + " " + effectiveTitle + " " + (noteContent != null ? noteContent : "")).toLowerCase();
+        boolean isDatabase = fullCorpus.contains("database") || fullCorpus.contains("dbms") || fullCorpus.contains("relat") || fullCorpus.contains("normal") || fullCorpus.contains("functional depend") || fullCorpus.contains("bcnf") || fullCorpus.contains("sql");
+        boolean isMLOrStats = fullCorpus.contains("machine learning") || fullCorpus.contains("regression") || fullCorpus.contains("bayes") || fullCorpus.contains("probability") || fullCorpus.contains("statistic") || fullCorpus.contains("dataset") || fullCorpus.contains("prior") || fullCorpus.contains("likelihood");
+        boolean isOSOrSystems = fullCorpus.contains("operating system") || fullCorpus.contains("process") || fullCorpus.contains("thread") || fullCorpus.contains("deadlock") || fullCorpus.contains("semaphore") || fullCorpus.contains("paging") || fullCorpus.contains("concurrency");
 
         // 1. Establish rich definitions list
         List<SummaryDtos.DefinitionItemDto> definitionDtos = new ArrayList<>();
@@ -460,32 +655,99 @@ public class GeminiAiService {
             if (formulaDtos.size() >= 6) break;
         }
         if (formulaDtos.isEmpty()) {
-            formulaDtos.add(new SummaryDtos.FormulaOrTermDto("Core Operational Notation", "X → Y", "Fundamental relational or algorithmic mapping established in the study notes."));
+            String defaultFormula = isMLOrStats ? "y = b0 + b1*x | P(A|B) = [P(B|A)*P(A)] / P(B)" : (isDatabase ? "X → Y" : "T(n) = O(f(n))");
+            formulaDtos.add(new SummaryDtos.FormulaOrTermDto("Core Mathematical Formulation", defaultFormula, "Fundamental operational equation established in the study notes."));
         }
 
         // 3. Synthesize rich textual sections
         String primaryDef = !defs.isEmpty() ? defs.get(0).definition() : (effectiveTitle + " provides the core architectural model in " + effectiveSubject);
         String primaryTerm = !defs.isEmpty() ? defs.get(0).term() : effectiveTitle;
         String rulesSummary = !rules.isEmpty() ? String.join(" ", rules.subList(0, Math.min(rules.size(), 4))) : "The system strictly maintains operational invariants across all state transitions to prevent anomalous degradation.";
-        String notationText = !formulas.isEmpty() ? formulas.get(0).formula() : "X → Y";
+        String notationText = !formulaDtos.isEmpty() ? formulaDtos.get(0).formulaOrSyntax() : (isMLOrStats ? "P(A|B) = [P(B|A)*P(A)] / P(B)" : "X → Y");
+
+        // Check if definitions are primarily parameters/variables
+        boolean isParamTable = defs.stream().anyMatch(d -> d.term().length() <= 4 || d.term().startsWith("P(") || d.term().contains("_"));
+        String col1Header = isParamTable ? "Parameter / Notation" : "Concept / Component";
+        String col2Header = isParamTable ? "Formal Definition & Academic Role" : "Formal Academic Definition";
+        String col3Header = "Contextual Role & Significance";
 
         StringBuilder typesDetailedBuilder = new StringBuilder();
         if (!defs.isEmpty()) {
-            typesDetailedBuilder.append("| Classification Variant | Formal Relational Definition | Semester Exam Marking Rubric |\n");
+            typesDetailedBuilder.append(String.format("| %s | %s | %s |\n", col1Header, col2Header, col3Header));
             typesDetailedBuilder.append("|---|---|---|\n");
             for (int i = 0; i < Math.min(defs.size(), 8); i++) {
                 ExtractedDefinition d = defs.get(i);
-                typesDetailedBuilder.append(String.format("| **%s** | %s | Required for comprehensive schema evaluation |\n", d.term(), d.definition()));
+                String role = determineContextualRole(d.term(), d.definition(), i);
+                typesDetailedBuilder.append(String.format("| **%s** | %s | %s |\n", d.term(), d.definition(), role));
             }
         } else {
-            typesDetailedBuilder.append(String.format("| **%s Core Classification** | Baseline structural invariant | Essential foundational classification |\n", effectiveTitle));
+            typesDetailedBuilder.append(String.format("| **%s Core Concept** | Baseline foundational principle | Essential syllabus requirement |\n", effectiveTitle));
+        }
+
+        // Domain-specific problem formulation & trade-off narratives
+        String problemStatement;
+        String executionPipeline;
+        String engineeringTradeoffs;
+
+        if (isMLOrStats) {
+            problemStatement = String.format(
+                    "The academic study of **\"%s\"** in **%s** addresses fundamental challenges in statistical modeling, predictive learning, and probabilistic reasoning. Uncalibrated estimators and unconstrained hypothesis spaces introduce parameter estimation bias, variance instability, and error propagation. **\"%s\"** establishes a rigorous mathematical foundation where target parameters, predictor features, and probability distributions are bound by well-defined relationships. Specifically, the material defines **%s** as: *%s*.",
+                    effectiveTitle, effectiveSubject, effectiveTitle, primaryTerm, primaryDef
+            );
+            executionPipeline = String.format(
+                    "The analytical execution pipeline coordinates parameter estimation and inference: %s The governing formulation is `%s`.",
+                    rulesSummary, notationText
+            );
+            engineeringTradeoffs = String.format(
+                    "From a statistical and architectural perspective, deploying **\"%s\"** requires balancing model expressiveness against overfitting risk. Over-parameterized specifications fit empirical noise, while over-simplified assumptions introduce systematic bias. Key failure modes include multicollinearity among features, sample size constraints violating asymptotic guarantees, and probability zero-frequency edge cases.",
+                    effectiveTitle
+            );
+        } else if (isDatabase) {
+            problemStatement = String.format(
+                    "The study of **\"%s\"** represents a central theoretical and applied cornerstone in **%s**. In relational database architectures, unconstrained schemas suffer from severe update, insertion, and deletion anomalies. **\"%s\"** establishes formal invariant constraints where relationships between attributes are strictly governed. In the lecture notes, **%s** is rigorously defined as: *%s*.",
+                    effectiveTitle, effectiveSubject, effectiveTitle, primaryTerm, primaryDef
+            );
+            executionPipeline = String.format(
+                    "The procedural pipeline coordinates schema evaluation according to strict invariant rules: %s The primary operational notation is `%s`.",
+                    rulesSummary, notationText
+            );
+            engineeringTradeoffs = String.format(
+                    "Decomposing schemas to eliminate data redundancy reduces non-volatile storage consumption and eradicates anomalies; however, it multiplies the number of relations, thereby necessitating multi-table JOIN operations during query execution. Architects must balance lossless join guarantees and dependency preservation against query latency.",
+                    effectiveTitle
+            );
+        } else if (isOSOrSystems) {
+            problemStatement = String.format(
+                    "The study of **\"%s\"** constitutes an indispensable systems engineering foundation within the **%s** curriculum. Uncontrolled execution flows and unsynchronized resource access introduce race conditions, deadlocks, and nondeterministic state corruption. **\"%s\"** establishes rigorous concurrency protocols and resource management invariants. Specifically, **%s** is defined as: *%s*.",
+                    effectiveTitle, effectiveSubject, effectiveTitle, primaryTerm, primaryDef
+            );
+            executionPipeline = String.format(
+                    "The execution pipeline enforces deterministic scheduling and state transitions: %s Operating invariants are governed by `%s`.",
+                    rulesSummary, notationText
+            );
+            engineeringTradeoffs = String.format(
+                    "System architects must balance context-switching overhead, synchronization locking granularity, and starvation risks against maximum CPU throughput and low dispatch latency.",
+                    effectiveTitle
+            );
+        } else {
+            problemStatement = String.format(
+                    "The study of **\"%s\"** constitutes a foundational paradigm within the **%s** curriculum. Unstructured problem formulations frequently lead to unconstrained state expansion, edge-case vulnerabilities, and degraded operational predictability. **\"%s\"** addresses these challenges by establishing rigorous invariant guarantees. Specifically, the lecture notes define **%s** as: *%s*.",
+                    effectiveTitle, effectiveSubject, effectiveTitle, primaryTerm, primaryDef
+            );
+            executionPipeline = String.format(
+                    "The procedural pipeline coordinates execution according to established domain rules: %s Core operational behavior is governed by `%s`.",
+                    rulesSummary, notationText
+            );
+            engineeringTradeoffs = String.format(
+                    "Engineering trade-offs between memory overhead, execution complexity, and verification guarantees must be calibrated to ensure optimal performance without compromising correctness under peak workloads.",
+                    effectiveTitle
+            );
         }
 
         if (mode == SummaryMode.SHORT) {
             String exec = String.format(
                     "### Quick Revision Synthesis: \"%s\" (%s)\n\n" +
-                    "**Core Theoretical Foundation**: **%s** is formally defined as *%s*. In the academic study of **%s**, understanding this principle is essential for establishing data integrity, formal state progression, and deterministic execution.\n\n" +
-                    "**Operational Constraints & Mechanics**: %s The primary notation governing these transitions is `%s`. Adhering to these constraints ensures system correctness and prevents anomalous state transitions.\n\n" +
+                    "**Core Theoretical Foundation**: **%s** is formally defined as *%s*. In the academic study of **%s**, understanding this principle is essential for establishing operational correctness and rigorous analytical guarantees.\n\n" +
+                    "**Operational Constraints & Mechanics**: %s The primary notation governing these operations is `%s`. Adhering to these constraints ensures deterministic behavior.\n\n" +
                     "**Exam Takeaway**: Commit formal definitions and boundary conditions to memory; university examiners award maximum marks when answers combine textual definitions with exact notation `%s`.",
                     effectiveTitle, effectiveSubject,
                     primaryTerm, primaryDef, effectiveSubject,
@@ -496,13 +758,13 @@ public class GeminiAiService {
             List<SummaryDtos.KeyConceptDto> concepts = List.of(
                     new SummaryDtos.KeyConceptDto(primaryTerm + " Principles", primaryDef),
                     new SummaryDtos.KeyConceptDto("Operational Invariants & Rules", rulesSummary),
-                    new SummaryDtos.KeyConceptDto("Classifications & Notation", "Core notation " + notationText + " governing relational and computational determinism.")
+                    new SummaryDtos.KeyConceptDto("Formulations & Notation", "Core notation " + notationText + " governing analytical determinism.")
             );
 
             List<String> takeaways = List.of(
                     String.format("State the exact definition of \"%s\" in 2-mark university exam questions.", primaryTerm),
-                    String.format("Write down the formal notation (%s) and identify the role of determinant and dependent components.", notationText),
-                    "Verify all operational boundary constraints before solving numerical questions."
+                    String.format("Write down the formal notation (%s) and identify the role of each variable or component.", notationText),
+                    "Verify all operational boundary constraints before solving numerical and analytical questions."
             );
 
             return SummaryDtos.SummaryResponse.builder()
@@ -512,7 +774,7 @@ public class GeminiAiService {
                     .importantDefinitions(definitionDtos.subList(0, Math.min(3, definitionDtos.size())))
                     .formulasAndTerms(formulaDtos.subList(0, Math.min(2, formulaDtos.size())))
                     .examTakeaways(takeaways)
-                    .quickRevision(String.format("60-Second Cramming Card:\n• DEFINITION: %s = %s.\n• NOTATION: %s.\n• RULE: %s.", primaryTerm, primaryDef, notationText, !rules.isEmpty() ? rules.get(0) : "Uphold schema invariants."))
+                    .quickRevision(String.format("60-Second Cramming Card:\n• DEFINITION: %s = %s.\n• NOTATION: %s.\n• RULE: %s.", primaryTerm, primaryDef, notationText, !rules.isEmpty() ? rules.get(0) : "Maintain operational invariants."))
                     .modelUsed("grounded-academic-synthesizer")
                     .build();
         }
@@ -521,35 +783,35 @@ public class GeminiAiService {
             String exec = String.format(
                     "### Comprehensive Semester Exam Overview: \"%s\" (%s)\n\n" +
                     "#### 1. Theoretical Foundations & Problem Formulation\n" +
-                    "**%s** constitutes a foundational paradigm within the **%s** curriculum. Historically, unconstrained data architectures suffered from severe anomalies, duplicate data states, and inconsistent transitions. In the provided lecture notes, **%s** is rigorously defined as: *%s*. The left-hand side serves as the determinant governing dependent attributes, establishing an indispensable constraint on underlying relations.\n\n" +
-                    "#### 2. Procedural Execution & Core Classification Matrix\n" +
-                    "The operational pipeline coordinates state evaluation according to strict invariant rules: %s\n\n" +
-                    "The lecture notes delineate the following primary classifications:\n\n" +
                     "%s\n\n" +
-                    "#### 3. Asymptotic Evaluation, System Trade-offs & University Exam Strategy\n" +
-                    "Engineering trade-offs between memory overhead, dependency preservation, and query performance must be calibrated according to operating workload. In university semester examinations, candidates must provide the formal notation `%s`, clearly illustrate the difference between primary and composite constraints, and show how identifying these relationships enables candidate key discovery and higher-order schema normalization.",
+                    "#### 2. Procedural Execution & Core Classification Matrix\n" +
+                    "%s\n\n" +
+                    "The lecture notes delineate the following primary classifications and parameters:\n\n" +
+                    "%s\n\n" +
+                    "#### 3. Analytical Evaluation, System Trade-offs & University Exam Strategy\n" +
+                    "%s In semester examinations, candidates must provide the formal notation `%s`, clearly illustrate the distinction between core variables and boundary constraints, and justify how these principles guarantee system correctness.",
                     effectiveTitle, effectiveSubject,
-                    effectiveTitle, effectiveSubject,
-                    primaryTerm, primaryDef,
-                    rulesSummary,
+                    problemStatement,
+                    executionPipeline,
                     typesDetailedBuilder.toString(),
+                    engineeringTradeoffs,
                     notationText
             );
 
             List<SummaryDtos.KeyConceptDto> concepts = List.of(
                     new SummaryDtos.KeyConceptDto("Theoretical Foundations & Axioms", primaryDef),
                     new SummaryDtos.KeyConceptDto("Procedural Execution Pipeline", rulesSummary),
-                    new SummaryDtos.KeyConceptDto("Classification Matrix & Types", !defs.isEmpty() ? defs.get(0).term() + " and associated classifications." : "Standard taxonomic breakdown."),
-                    new SummaryDtos.KeyConceptDto("Data Invariants & Anomaly Elimination", "Enforces transactional integrity across state updates and eliminates data redundancy."),
-                    new SummaryDtos.KeyConceptDto("Practical Normalization Optimization", "Drives candidate key identification and progressive relational decomposition.")
+                    new SummaryDtos.KeyConceptDto("Parameter & Concept Matrix", !defs.isEmpty() ? defs.get(0).term() + " and associated classifications." : "Standard taxonomic breakdown."),
+                    new SummaryDtos.KeyConceptDto("Operational Invariants & Guarantees", "Enforces analytical consistency across state updates and transitions."),
+                    new SummaryDtos.KeyConceptDto("Practical System Optimization", "Drives optimal state progression and robust parameter calibration.")
             );
 
             List<String> takeaways = List.of(
-                    String.format("Expected 10-Mark Question: 'Explain %s in detail. Define all types with formal notation (%s) and discuss their role in schema optimization.'", effectiveTitle, notationText),
+                    String.format("Expected 10-Mark Question: 'Explain %s in detail. Define all governing parameters with formal notation (%s) and discuss their analytical significance.'", effectiveTitle, notationText),
                     String.format("Draw the complete comparison table contrasting \"%s\" with other variants identified in the notes.", primaryTerm),
-                    "State the mathematical condition required for dependency preservation without information loss.",
-                    "Be prepared for viva questions probing what occurs when determinant attributes contain null values.",
-                    "Write down the step-by-step procedure for attribute closure and candidate key computation."
+                    "State the mathematical conditions required to preserve system invariants without information loss.",
+                    "Be prepared for viva questions probing what occurs when input parameters take edge-case boundary values.",
+                    "Write down the step-by-step procedure for evaluating operational constraints under heavy workloads."
             );
 
             return SummaryDtos.SummaryResponse.builder()
@@ -569,57 +831,56 @@ public class GeminiAiService {
         String exec = String.format(
                 "## Exhaustive Academic Master Analysis: \"%s\" (%s)\n\n" +
                 "### SECTION 1: EXTENSIVE THEORETICAL FOUNDATIONS & PROBLEM STATEMENT\n" +
-                "The study of **\"%s\"** represents a central theoretical and applied cornerstone in **%s**. In modern computing and database management systems, unconstrained data architectures inevitably lead to catastrophic data anomalies: update anomalies, insertion anomalies, and deletion anomalies. **\"%s\"** addresses these foundational vulnerabilities by establishing a formal mathematical model where relationships between elements are bound by strict invariant constraints. Specifically, the lecture notes define **%s** as: *%s*.\n\n" +
-                "Under this formulation, the determinant on the left-hand side uniquely governs the dependent attribute(s) on the right-hand side. This deterministic mapping guarantees that no two tuples or states can share identical determinant values while exhibiting divergent dependent values. %s Consequently, this foundational theory forms the mathematical bedrock for candidate key identification, schema normalization, and overall computational determinism.\n\n" +
+                "%s\n\n" +
+                "Under this formulation, governing determinants uniquely dictate downstream behavior and state progression. This deterministic mapping guarantees that states sharing identical preconditions exhibit uniform, predictable outputs. %s Consequently, this foundational theory forms the mathematical bedrock for correctness proofs, structural stability, and computational determinism.\n\n" +
                 "### SECTION 2: END-TO-END OPERATIONAL MECHANICS & LIFECYCLE PIPELINE\n" +
-                "The procedural pipeline governing **\"%s\"** proceeds through five deterministic phases: (1) Syntactic parsing and attribute extraction from the relational schema, (2) Computation of attribute closures using formal inferencing rules, (3) Identification of candidate keys and minimal covers, (4) Invariant verification across all active relations, and (5) Systematic decomposition to eliminate redundancy while preserving functional dependencies.\n\n" +
+                "The procedural pipeline governing **\"%s\"** proceeds through five systematic stages: (1) Syntactic parsing and parameter extraction from the input specifications, (2) Verification of baseline boundary invariants and constraints, (3) Identification of minimal parameter sets and operational covers, (4) Invariant verification across all active transitions, and (5) Systematic optimization to eliminate redundant overhead while preserving operational integrity.\n\n" +
                 "The lecture notes articulate the following core operational principles:\n" +
                 "%s\n\n" +
-                "Each transition in this pipeline enforces strict state invariance, ensuring that partial decompositions or concurrent transactional updates trigger automated validation checks. When evaluating dependencies, the algorithm verifies that constraints hold globally rather than merely across temporary runtime snapshots.\n\n" +
-                "### SECTION 3: EXHAUSTIVE CLASSIFICATION MATRIX & FORMAL NOTATION PROOFS\n" +
-                "A mastery of university examination schemes requires a comprehensive command of the distinct classifications identified in the lecture notes. The material defines the primary operational notation as `%s`, where the determinant attribute directly dictates the dependent attribute. The notes delineate the following exhaustive taxonomy:\n\n" +
+                "Each transition in this pipeline enforces strict state invariance, ensuring that partial updates or concurrent modifications trigger automated validation checks. When evaluating dependencies, the algorithm verifies that constraints hold globally rather than merely across temporary runtime snapshots.\n\n" +
+                "### SECTION 3: EXHAUSTIVE PARAMETER & CLASSIFICATION MATRIX\n" +
+                "A mastery of university examination schemes requires a comprehensive command of the distinct classifications and parameters identified in the lecture notes. The material defines the primary operational notation as `%s`. The notes delineate the following exhaustive taxonomy:\n\n" +
                 "%s\n\n" +
-                "Each of these categories plays a specialized role in evaluating schema quality. For instance, trivial dependencies are guaranteed to hold unconditionally, whereas non-trivial and full functional dependencies serve as the primary criteria for advancing relations from First Normal Form (1NF) into Second Normal Form (2NF), Third Normal Form (3NF), and Boyce-Codd Normal Form (BCNF).\n\n" +
+                "Each of these categories plays a specialized role in evaluating system quality, state stability, and computational efficiency under examination rubrics.\n\n" +
                 "### SECTION 4: ARCHITECTURAL TRADE-OFFS, FAILURE MODES & STORAGE FOOTPRINT\n" +
-                "From a system design perspective, higher-level normalization driven by functional dependencies introduces well-documented engineering trade-offs. Decomposing schemas to eliminate data redundancy reduces non-volatile storage consumption and eradicates anomalies; however, it multiplies the number of relations, thereby necessitating expensive multi-table JOIN operations during query execution. System architects must carefully balance strict Third Normal Form (3NF) or BCNF guarantees against retrieval latency under heavy analytical workloads.\n\n" +
-                "Furthermore, engineers must account for critical edge cases and failure modes: (1) Null determinant vulnerabilities, where missing attribute values invalidate uniqueness assumptions, (2) Cyclic functional dependencies that cause infinite inferencing loops during closure calculation, and (3) Lossy decomposition anomalies where relations cannot be reconstructed via lossless natural joins. Adhering to Armstrong's Axioms (Reflexivity, Augmentation, Transitivity) guarantees the sound and complete derivation of all valid dependencies.\n\n" +
+                "%s Furthermore, engineers and students must account for critical edge cases and failure modes: (1) Null or uninitialized parameter vulnerabilities, (2) Cyclic dependency propagation that triggers infinite evaluation loops, and (3) Boundary violations where asymptotic approximations degrade under finite data sizes.\n\n" +
                 "### SECTION 5: UNIVERSITY SEMESTER EXAMINATION MARKING CRITERIA & VIVA DEFENSE\n" +
                 "In semester examinations (e.g., AKTU, VTU, Anna University, and standard autonomous engineering syllabi), questions on **\"%s\"** typically carry 10 to 15 marks. Examiners employ strict marking rubrics that reward structural completeness:\n" +
-                "1. **Formal Definition & Notation (3 Marks)**: Candidates must state the exact definition of **%s**, define determinant and dependent roles, and write the mathematical notation `%s`.\n" +
-                "2. **Taxonomic Comparison Matrix (4 Marks)**: Draw a clean comparative table detailing trivial, non-trivial, completely non-trivial, full, partial, and transitive dependencies.\n" +
-                "3. **Practical Numerical Problem (5 Marks)**: Given a relation and set of dependencies F, compute attribute closures (e.g., X+), derive candidate keys, and justify the highest normal form achieved.\n" +
-                "4. **Viva Voce Defense (3 Marks)**: Defend the operational trade-off between lossless join decomposition and dependency preservation, explain why partial dependencies violate 2NF, and explain how transitive dependencies are eliminated in 3NF.",
+                "1. **Formal Definition & Notation (3 Marks)**: Candidates must state the exact definition of **%s**, define governing parameter roles, and write the mathematical notation `%s`.\n" +
+                "2. **Comparative Classification Matrix (4 Marks)**: Draw a clean comparative table detailing all primary parameters, variants, and boundary conditions.\n" +
+                "3. **Practical Numerical / Analytical Derivation (5 Marks)**: Compute step-by-step state transitions, parameter closures, or equations using the provided formulas.\n" +
+                "4. **Viva Voce Defense (3 Marks)**: Defend the operational trade-offs, explain how edge cases are mitigated, and justify why invariant preservation prevents anomalous failure modes.",
                 effectiveTitle, effectiveSubject,
-                effectiveTitle, effectiveSubject, effectiveTitle,
-                primaryTerm, primaryDef,
+                problemStatement,
                 proseOverview,
                 effectiveTitle,
                 rulesSummary,
                 notationText,
                 typesDetailedBuilder.toString(),
+                engineeringTradeoffs,
                 effectiveTitle,
                 primaryTerm,
                 notationText
         );
 
         List<SummaryDtos.KeyConceptDto> concepts = List.of(
-                new SummaryDtos.KeyConceptDto(primaryTerm + " & Relational Determinism", primaryDef),
+                new SummaryDtos.KeyConceptDto(primaryTerm + " & Theoretical Determinism", primaryDef),
                 new SummaryDtos.KeyConceptDto("Operational Rules & Constraint Enforcement", rulesSummary),
-                new SummaryDtos.KeyConceptDto("Classification Matrix & Dependency Types", !defs.isEmpty() ? String.format("Exhaustive taxonomy encompassing %s.", String.join(", ", defs.stream().map(ExtractedDefinition::term).limit(5).toList())) : "Complete classification of structural dependencies."),
-                new SummaryDtos.KeyConceptDto("Attribute Closure & Candidate Key Derivation", "Algorithms for determining superkeys and minimal candidate keys via Armstrong's axioms."),
-                new SummaryDtos.KeyConceptDto("Normalization Hierarchy (1NF to BCNF)", "Elimination of partial dependencies (2NF) and transitive dependencies (3NF) to achieve optimal schema design."),
-                new SummaryDtos.KeyConceptDto("System Trade-offs & Join Cost Calibration", "Balancing storage redundancy elimination against multi-relation join execution latency."),
-                new SummaryDtos.KeyConceptDto("Edge Cases, Anomaly Prevention & Lossless Joins", "Validation protocols preventing null determinants, lossy decompositions, and update anomalies.")
+                new SummaryDtos.KeyConceptDto("Parameter Matrix & Classification Types", !defs.isEmpty() ? String.format("Exhaustive taxonomy encompassing %s.", String.join(", ", defs.stream().map(ExtractedDefinition::term).limit(5).toList())) : "Complete classification of structural parameters."),
+                new SummaryDtos.KeyConceptDto("Analytical Formulation & Notation", "Core governing syntax: " + notationText),
+                new SummaryDtos.KeyConceptDto("System Invariants & Anomaly Prevention", "Enforces rigorous state integrity and prevents erratic operational drift."),
+                new SummaryDtos.KeyConceptDto("System Trade-offs & Resource Footprint", "Balancing computational latency against structural precision and storage overhead."),
+                new SummaryDtos.KeyConceptDto("Edge Cases & Failure Mode Mitigation", "Validation protocols preventing boundary exceptions, null states, and degradation.")
         );
 
         List<String> takeaways = List.of(
-                String.format("High-Value 15-Mark Question: 'Explain %s in detail. Define all types with mathematical notation (%s), provide relational examples, and explain its role in 2NF, 3NF, and BCNF normalization.'", effectiveTitle, notationText),
-                "Comparative Table: Draw the complete comparison matrix contrasting trivial, non-trivial, full, partial, and transitive dependencies.",
-                "Numerical Derivation: Given a relation R and functional dependencies F, compute the closure of attributes and determine all candidate keys.",
-                "Viva Trap: 'Why must a non-prime attribute have full functional dependency on the candidate key to satisfy 2NF?'",
-                "Theorem Defense: Prove the sound and complete nature of Armstrong's Axioms (Reflexivity, Augmentation, and Transitivity).",
-                "Edge Case Focus: Explain how systems handle composite determinant expansion and prevent cyclical dependency loops.",
-                "Exam Strategy: Dedicate 10 minutes to definitions/notation and 15 minutes to the normalization algorithm and closure calculations."
+                String.format("High-Value 15-Mark Question: 'Explain %s in detail. Define all governing parameters with mathematical notation (%s), provide practical examples, and analyze operational trade-offs.'", effectiveTitle, notationText),
+                "Comparative Table: Draw the complete comparison matrix contrasting all parameters and variants identified in the notes.",
+                "Numerical Derivation: Compute the step-by-step derivation and boundary analysis for the primary formulas.",
+                "Viva Trap: 'How does the system maintain operational invariants when input parameters reach extreme boundary values?'",
+                "Theorem Defense: Prove the consistency and completeness of the governing operational principles under scaling.",
+                "Edge Case Focus: Explain how systems prevent cyclic dependencies and recover from anomalous transitions.",
+                "Exam Strategy: Dedicate 10 minutes to definitions/notation and 15 minutes to procedural mechanics and derivation calculations."
         );
 
         return SummaryDtos.SummaryResponse.builder()
@@ -629,7 +890,7 @@ public class GeminiAiService {
                 .importantDefinitions(definitionDtos)
                 .formulasAndTerms(formulaDtos)
                 .examTakeaways(takeaways)
-                .quickRevision(String.format("Master Revision Cramming Card:\n• CORE PRINCIPLE: %s in %s eliminates anomalies and guarantees relational determinism.\n• NOTATION: %s.\n• CLASSIFICATIONS: Trivial, Non-Trivial, Full, Partial, and Transitive Dependencies.\n• NORMALIZATION: 1NF (atomic attributes), 2NF (no partial dependencies), 3NF (no transitive dependencies), BCNF (determinant must be superkey).", effectiveTitle, effectiveSubject, notationText))
+                .quickRevision(String.format("Master Revision Cramming Card:\n• CORE PRINCIPLE: %s in %s guarantees operational determinism.\n• NOTATION: %s.\n• KEY RULE: %s.\n• TIP: Always provide both formal notation and tabular definitions for full marks.", effectiveTitle, effectiveSubject, notationText, !rules.isEmpty() ? rules.get(0) : "Preserve invariants."))
                 .modelUsed("grounded-academic-synthesizer")
                 .build();
     }
@@ -672,7 +933,7 @@ public class GeminiAiService {
                     if (defs.size() > d) {
                         distractors.add(defs.get((i + d) % defs.size()).definition());
                     } else {
-                        distractors.add("An unconstrained relational property permitting arbitrary redundant values " + d);
+                        distractors.add(String.format("An unconstrained empirical condition omitting formal invariant boundaries (%d)", d));
                     }
                 }
                 explanation = String.format("Per the lecture notes, \"%s\" is defined as: %s.", def.term(), def.definition());
@@ -680,12 +941,12 @@ public class GeminiAiService {
             } else if (templateType == 1 && (!formulas.isEmpty() || !rules.isEmpty())) {
                 if (!formulas.isEmpty()) {
                     ExtractedFormula form = formulas.get(i % formulas.size());
-                    questionText = String.format("According to the notes on \"%s\", what does the notation or rule \"%s\" establish?", effectiveTitle, form.formula());
+                    questionText = String.format("According to the notes on \"%s\", what does the notation or formulation \"%s\" establish?", effectiveTitle, form.formula());
                     correctAnswer = form.explanation();
                     distractors.addAll(List.of(
-                            "An unbounded heap allocation protocol without type invariance",
-                            "A transient buffer mechanism that discards relational dependencies",
-                            "A hardware-level interrupt mechanism that halts CPU execution cycles"
+                            "An unconstrained parameter space with unbounded variance and error accumulation",
+                            "A transient runtime cache that discards state transitions without verification",
+                            "A non-convergent iterative procedure that halts without preserving invariants"
                     ));
                     explanation = String.format("The notation \"%s\" establishes: %s.", form.formula(), form.explanation());
                     topicTag = form.name();
@@ -694,9 +955,9 @@ public class GeminiAiService {
                     questionText = String.format("Which of the following statements regarding \"%s\" is accurate?", effectiveTitle);
                     correctAnswer = rule;
                     distractors.addAll(List.of(
-                            "The dependent attribute uniquely determines the determinant under all conditions",
-                            "Dependencies are ignored during relational normalization to maximize speed",
-                            "Attributes may contain arbitrarily nested multi-valued composite relations"
+                            "The dependent outputs diverge arbitrarily without boundary constraints",
+                            "Operational invariants are bypassed during evaluation to minimize latency",
+                            "Parameters may assume unbounded non-convergent values during transitions"
                     ));
                     explanation = String.format("The lecture notes explicitly state: \"%s\".", rule);
                     topicTag = "Operational Principles";
@@ -707,9 +968,9 @@ public class GeminiAiService {
                 questionText = String.format("Which criterion distinguishes \"%s\" from \"%s\"?", termA.term(), termB.term());
                 correctAnswer = String.format("\"%s\" requires that %s, whereas \"%s\" requires that %s.", termA.term(), termA.definition(), termB.term(), termB.definition());
                 distractors.addAll(List.of(
-                        String.format("\"%s\" permits arbitrary null keys while \"%s\" mandates physical disk partitioning", termA.term(), termB.term()),
-                        String.format("\"%s\" applies solely to hardware caches while \"%s\" applies to compiler parsing", termA.term(), termB.term()),
-                        "Both concepts are identical and can be used interchangeably without constraint"
+                        String.format("\"%s\" operates without boundary constraints while \"%s\" enforces static allocation", termA.term(), termB.term()),
+                        String.format("\"%s\" applies solely to preprocessing while \"%s\" is an unmonitored heuristic", termA.term(), termB.term()),
+                        "Both concepts are mathematically identical and can be used interchangeably without restriction"
                 ));
                 explanation = String.format("\"%s\" is defined as (%s) which contrasts directly with \"%s\" (%s).", termA.term(), termA.definition(), termB.term(), termB.definition());
                 topicTag = "Classifications";
@@ -718,20 +979,20 @@ public class GeminiAiService {
                 questionText = String.format("What key operational constraint does the lecture notes identify regarding %s?", effectiveTitle);
                 correctAnswer = rule;
                 distractors.addAll(List.of(
-                        "Data redundancy is intentionally maximized to eliminate query joins",
-                        "State persistence is delayed indefinitely until process termination",
-                        "Relations are left unnormalized to simplify indexing data structures"
+                        "Variance and error terms are unconstrained to simplify computation",
+                        "State consistency guarantees are delayed indefinitely until system termination",
+                        "Boundary invariant checks are disabled under production workloads"
                 ));
                 explanation = String.format("Correct. The notes identify: \"%s\".", rule);
-                topicTag = "Data Constraints";
+                topicTag = "Analytical Constraints";
             } else {
                 ExtractedDefinition def = !defs.isEmpty() ? defs.get((i + 1) % defs.size()) : new ExtractedDefinition(effectiveTitle, "core curriculum principles");
                 questionText = String.format("Under %s examination criteria, why is understanding \"%s\" essential in %s?", difficulty, def.term(), effectiveSubject);
-                correctAnswer = String.format("It provides the foundational basis to %s and ensure schema correctness", def.definition().toLowerCase());
+                correctAnswer = String.format("It provides the foundational basis to %s and guarantee operational correctness", def.definition().toLowerCase());
                 distractors.addAll(List.of(
-                        "It eliminates the need for query compilers and disk access controllers",
-                        "It converts all relational schemas into unformatted binary flat files",
-                        "It allows applications to bypass transactional consistency checks entirely"
+                        "It eliminates the necessity for parameter validation and error checking",
+                        "It converts all structured definitions into uncalibrated arbitrary heuristics",
+                        "It allows models and algorithms to bypass mathematical consistency proofs entirely"
                 ));
                 explanation = String.format("Understanding \"%s\" is crucial because it ensures correctness per the lecture curriculum.", def.term());
                 topicTag = def.term();
