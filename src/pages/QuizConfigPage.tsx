@@ -193,7 +193,7 @@ export const QuizConfigPage: React.FC<QuizConfigPageProps> = ({ noteId, onNaviga
               {isGenerating ? (
                 <>
                   <Sparkles className="w-4 h-4 animate-spin" />
-                  Generating Grounded Quiz with Gemini...
+                  Generating Quiz with AI Engine...
                 </>
               ) : (
                 <>
